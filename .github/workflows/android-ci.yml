@@ -153,6 +153,12 @@ jobs:
       # include 了、带 src/test 目录却不在清单里的模块也红（:provider / :env /
       # :shizuku-server 就是这样被抓出来的，它们的 59 条测试以前从没在 CI 上跑过）。
       # 本地提交前跑同一条命令即可，不用等 CI。
+      #
+      # 模块布局（2026-12 合并后，改清单前先看这里）：
+      #   - `:ui:design` 已折回 `:app` 的 `com.phoneagent.ui.*`，不再是独立模块；
+      #     再 include 会出现同名类两份。settings.gradle.kts 里也不要加回去。
+      #   - `:env` / `:env-api` / `:feature:coding` 仍独立存在，但 `:app` 不再引用
+      #     Coding 模式；`:feature:coding` 只依赖 `:env-api`，三者各自编译。
       # ---------------------------------------------------------------------
       - name: Detekt + Lint (static analysis, non-blocking)
         # 两个都不阻断出包（存量问题未清理完），合并到同一次 Gradle 调用：
