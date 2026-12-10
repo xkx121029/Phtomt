@@ -1,5 +1,24 @@
 [
   {
+    "version": "v0.2.9273",
+    "build": 9273,
+    "channel": "beta",
+    "date": "2026-12-10",
+    "published": true,
+    "title": "测试版",
+    "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
+    "apk": {
+      "file": "HappyAgent-0.2.9273.apk",
+      "size": 70166660,
+      "sizeText": "67 MB",
+      "sha256": "16d2752977a0b741dd6b80632342d653698f7e02c8e90b26886291fdd32859dd\r",
+      "updatedAt": "2026-12-10T13:00:11.380Z"
+    },
+    "notes": [
+      "DEV 构建"
+    ]
+  },
+  {
     "version": "v0.2.9265",
     "build": 9265,
     "channel": "beta",
