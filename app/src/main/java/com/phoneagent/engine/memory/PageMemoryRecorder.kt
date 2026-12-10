@@ -150,7 +150,7 @@ class PageMemoryRecorder(
         }
     }
 
-    /** 热点提取：带文字的可点击控件（有语义 id 的优先），最多 12 个 */
+    /** 热点提取：带文字的可点击控件（有语义 id 的优先），全部保留、不做数量与标签截断 */
     private fun extractHotspots(annotated: AnnotatedPage): List<PageMemoryHotspot> {
         val w = annotated.snapshot.screenWidth.takeIf { it > 0 } ?: return emptyList()
         val h = annotated.snapshot.screenHeight.takeIf { it > 0 } ?: 1
@@ -161,13 +161,12 @@ class PageMemoryRecorder(
                 val rx = e.ratioX ?: (e.centerX.toFloat() / w)
                 val ry = e.ratioY ?: (e.centerY.toFloat() / h)
                 PageMemoryHotspot(
-                    label = DataSanitizer.sanitize(label).take(20),
+                    label = DataSanitizer.sanitize(label),
                     semanticId = e.semanticId.orEmpty(),
                     ratioX = rx,
                     ratioY = ry,
                 )
             }
-            .take(12)
             .toList()
     }
 
@@ -226,21 +225,22 @@ class PageMemoryRecorder(
         val text = annotated.elements.firstOrNull { e ->
             !e.clickable && !e.longClickable && !e.effectiveLabel().isNullOrBlank()
         }?.effectiveLabel() ?: annotated.contextHint
-        return DataSanitizer.sanitize(text.orEmpty().trim()).take(24)
+        return DataSanitizer.sanitize(text.orEmpty().trim())
     }
 
     /**
-     * 意图 → 出发控件标识（≤40 字）：by=id 时 value 就是 semanticId 直接用；
+     * 意图 → 出发控件标识：by=id 时 value 就是 semanticId 直接用；
      * by=text 时经最近一次观察的反查表换成 semanticId，查不到退控件文字。
+     * 不截断——控件标识（含语义 id）会被原样注入后续决策，截短就等于指向另一个控件。
      */
     private fun controlTag(intent: AgentIntent): String {
         val by = intent.target?.by.orEmpty()
         val value = intent.target?.value?.trim().orEmpty()
         if (value.isEmpty()) return ""
         return if (by == "id") {
-            value.take(40)
+            value
         } else {
-            lastSemanticIds[value]?.takeIf { it.isNotBlank() }?.take(40) ?: value.take(24)
+            lastSemanticIds[value]?.takeIf { it.isNotBlank() } ?: value
         }
     }
 

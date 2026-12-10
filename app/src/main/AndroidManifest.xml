@@ -59,10 +59,6 @@
          不声明此 uses-permission 会在 bindService 时直接抛 SecurityException -->
     <uses-permission android:name="com.phoneagent.permission.BIND_PROVIDER" />
 
-    <!-- 编码环境组件（com.phoneagent.env）同样把 AIDL 服务声明为 signature 级，
-         不声明此 uses-permission 绑定时会直接抛 SecurityException -->
-    <uses-permission android:name="com.phoneagent.permission.BIND_ENV" />
-
     <!-- 端侧语音输入：SpeechRecognizer（Android 11 起强制要求 RECORD_AUDIO） -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -75,7 +71,6 @@
          有了它，queryIntentActivities 能看到所有带启动入口的应用，不需要任何运行时/特殊权限。 -->
     <queries>
         <package android:name="com.phoneagent.provider" />
-        <package android:name="com.phoneagent.env" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -204,27 +199,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="com.phoneagent.agent_progress_overlay" />
         </service>
-
-        <!-- 编码 Agent 宿主：前台服务保活 node 编码进程（vibecoding 模式，com.phoneagent.coding 嵌入层） -->
-        <service
-            android:name=".coding.CodingAgentService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
-        <!-- 代码编辑器（coding 嵌入层）：WebView 里跑随包发布的编辑页面，读写 happy_ACA 工作区 -->
-        <activity
-            android:name=".coding.EditorActivity"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden"
-            android:windowSoftInputMode="adjustResize" />
-
-        <!-- 代码预览（coding 嵌入层）：渲染工作区里的 HTML，或 agent 起的本地预览服务 -->
-        <activity
-            android:name=".coding.PreviewActivity"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <service
             android:name=".feature.edge.EdgeLightingService"

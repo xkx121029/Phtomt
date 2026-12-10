@@ -69,20 +69,6 @@ project(":core:perf").projectDir = file("core/perf")
 include(":data")
 project(":data").projectDir = file("data")
 
-// ---------------------------------------------------------------------------
-// 模块化 P2：`:ui:design` —— UI 设计层（`com.phoneagent.ui.theme` 整套主题令牌、
-// `com.phoneagent.ui.components` 的共用组件、`com.phoneagent.ui.icons` 图标集）。
-//
-// 依赖方向只有一条：app → ui:design，下一期的 feature:coding → ui:design；
-// `:ui:design` 自己不依赖本仓库任何模块（只有 Compose / Lucide / Haze），
-// 所以它需要的那一个 UI 形态枚举 `AgentSurface` 必须先下沉到 `:domain`。
-//
-// 包名一个没改（仍是 ui.theme / ui.components / ui.icons），:app 里数百处 import 零改动；
-// 代价是 `com.phoneagent.ui.components` 被两个模块各持一半，与 P1 下沉记录类型同一取舍。
-// ---------------------------------------------------------------------------
-include(":ui:design")
-project(":ui:design").projectDir = file("ui/design")
-
 // 权限 Provider 应用：承载无障碍 / 内置 Shizuku / Termux 三条通道的独立 APK。
 // 主应用首次打开时引导安装（参考 Operit 的独立 Provider 方案），并通过 AIDL
 // （com.phoneagent.provider.IDeviceProvider）远程调用。Provider 构建产物作为
@@ -94,17 +80,6 @@ project(":provider").projectDir = file("provider")
 // 跨进程契约（AIDL + Parcelable）：主应用与 Provider 共用同一份，避免序列化漂移
 include(":provider-api")
 project(":provider-api").projectDir = file("provider-api")
-
-// 编码环境组件：独立 APK，targetSdk 28 承载 PRoot + Alpine（Android 10+ 的 W^X
-// 只允许 targetSdk < 29 的应用 execve 私有目录文件，主应用 targetSdk 36 做不到）。
-// 产物与 Provider 一样作为静态资产提交在 app/src/{debug,release}/assets/env/ 下，
-// 改了 env 后执行 .\gradlew.bat :app:syncEnvAssets 同步。
-include(":env")
-project(":env").projectDir = file("env")
-
-// 编码环境跨进程契约（IEnvProvider AIDL）：主应用与 env 组件共享同一份
-include(":env-api")
-project(":env-api").projectDir = file("env-api")
 
 // Shizuku 客户端库本地源码集成（vendor 自 https://github.com/RikkaApps/Shizuku-API，
 // 主仓库 https://github.com/RikkaApps/Shizuku 保留在 third_party/shizuku 作参考）。

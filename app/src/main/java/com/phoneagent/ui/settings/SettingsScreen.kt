@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 // 主题 / 界面效果 / 选项卡三页收成一页「外观与导航」（SettingsAppearance），
 // 三处改的都是「看起来什么样、导航怎么排」，分开摆只会让用户来回跳
 enum class SettingsPage { QUICK_START, HOME, APPEARANCE, AI_MODELS, MODEL_CATALOG, ONDEVICE, AGENT, LONG_RUN,
-    PERMISSIONS, PERMISSIONS_CHANNEL, DATA, UPDATE, ABOUT, LICENSES, CODING, CODING_ENV }
+    PERMISSIONS, PERMISSIONS_CHANNEL, DATA, UPDATE, ABOUT, LICENSES }
 
 @Composable
 // 参数已按职责分组，合并成参数对象会牵动较多调用方，此处按规则豁免
@@ -348,16 +348,6 @@ private fun SettingsPageContent(
             // 许可是关于的二级页，但返回仍按两层口径回设置首页：
             // 不做「三级页」导航栈，否则系统返回与其它子页的行为就不一致
             SettingsPage.LICENSES -> SettingsLicenses(onBack = backToHome)
-            SettingsPage.CODING -> SettingsCoding(
-                st = st,
-                save = saveNonAiSettings,
-                onBack = backToHome,
-                onOpenEnv = { onPage(SettingsPage.CODING_ENV) },
-            )
-            // 编码环境是「编码」下的二级页：返回时回编码页而不是设置主页
-            SettingsPage.CODING_ENV -> SettingsCodingEnv(
-                onBack = { onPage(SettingsPage.CODING) },
-            )
         }
     }
 }

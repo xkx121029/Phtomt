@@ -28,10 +28,6 @@ plugins {
     alias(libs.plugins.rikka.refine) apply false
 }
 
-// 覆盖率闸门失败时的逐类诊断：实现放在 gradle/coverage-shame.gradle.kts，
-// 六个模块（:app / :data / :domain / :core:text / :core:security / :ui:design）共用同一份。
-apply(from = file("gradle/coverage-shame.gradle.kts"))
-
 // ---------------------------------------------------------------------------
 // 版本号：在 root 统一计算，:app 与 :provider 只读取同一个值。
 //
@@ -507,49 +503,6 @@ subprojects.forEach { p ->
                             "另一个构建刚用掉了这个号；为避免两个 APK 拿到同一个 versionCode，" +
                             "本次打包在产出 APK 之前中止。直接重试即可拿到新号。"
                     )
-                }
-            }
-
-            // ---------------- 3. 合并资源前确认 host 资产是完整快照 ----------------
-            // bundle_host.mjs 在 Windows 上可能退化为「就地覆盖」，那几秒里目录是旧文件+新文件混合。
-            // 别的构建来读已被 .gradle/build.lock 挡住；这条闸门挡的是「构建期间被手工/其它工具同步」。
-            // 遍历顺序必须与 bundle_host.mjs 的 fingerprintOf 完全一致，否则指纹永远对不上。
-            if (mergingAssets) {
-                val dir = File(localHostAssets)
-                val versionOnDisk = File(dir, "VERSION")
-                if (versionOnDisk.isFile) {
-                    val expected = runCatching { versionOnDisk.readText().trim() }.getOrDefault("")
-                    val actual = runCatching {
-                        val digest = MessageDigest.getInstance("SHA-256")
-                        fun walk(d: File) {
-                            for (f in (d.listFiles() ?: return).sortedBy { it.name }) {
-                                if (f.name == "VERSION") continue
-                                if (f.isDirectory) walk(f) else {
-                                    digest.update(f.relativeTo(dir).invariantSeparatorsPath.toByteArray())
-                                    // 先剔除 CR：仓库里存的是 LF，Windows 检出会变成 CRLF。
-                                    // 同一份内容在两种工作区必须算出同一个指纹，否则 CI 干净检出
-                                    // 一定和本机指纹对不上，mergeAssets 直接失败。
-                                    digest.update(f.readBytes().filter { it != 13.toByte() }.toByteArray())
-                                }
-                            }
-                        }
-                        walk(dir)
-                        // 显式按无符号字节拼 hex：`"%02x".format(Byte)` 在负数上是平台相关的，
-                        // 指纹必须与 tool/bundle_host.mjs 的逐位结果一致，所以不做隐式转换。
-                        digest.digest().joinToString("") {
-                            (it.toInt() and 0xff).toString(16).padStart(2, '0')
-                        }.take(16)
-                    }.getOrNull()
-                    if (expected.isEmpty() || actual != expected) {
-                        throw GradleException(
-                            "assets/agent-host 的内容与它自己的 VERSION 指纹不一致：" +
-                                "VERSION=${expected.ifEmpty { "(空)" }}，实际内容=${actual ?: "(读取失败)"}。\n" +
-                                "该目录很可能正处于被就地覆盖的中途（另一个进程正在同步 host）。" +
-                                "此时 mergeAssets 会把半新半旧的 host 打进 APK，故中止。\n" +
-                                "处理：等其它构建/同步结束后重试；或运行 `node tool/bundle_host.mjs` 重新同步一次。\n" +
-                                "目录：${dir.absolutePath}"
-                        )
-                    }
                 }
             }
         }

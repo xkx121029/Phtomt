@@ -22,7 +22,7 @@ internal class AlarmOps(private val shell: suspend (String) -> String?) {
                 "闹钟管理：读不到时钟应用的闹钟数据。系统没有开放闹钟数据库访问，" +
                     "需要 Root/Shizuku 的时钟 Provider；没有时可改走 open_app 打开时钟应用用手势操作，或重新 set_alarm 新增。",
             )
-        if (op == "list") return results.ok("现有闹钟：\n$uriOut")
+        if (op == "list") return results.ok("现有闹钟：\n${uriOut.take(2000)}")
         val hour = OpsArgs.int(args, "hour")
         val minute = OpsArgs.int(args, "minute")
         if (hour == null || minute == null) {
@@ -35,7 +35,7 @@ internal class AlarmOps(private val shell: suspend (String) -> String?) {
         return when (op) {
             "enable" -> toggle(where, hour, minute, args)
             "delete" -> delete(where, hour, minute)
-            "update" -> update(where, args)
+            "update" -> update(where, hour, minute, args)
             else -> results.fail("alarm_manage 只支持 list/enable/delete/update")
         }
     }
@@ -48,19 +48,26 @@ internal class AlarmOps(private val shell: suspend (String) -> String?) {
         val flag = if (enable) "1" else "0"
         return updateAlarm(where, listOf(Triple("enabled", "i", flag))).fold(
             {
-                // 命令有回执不等于开关变了：回查同一时分的闹钟行
-                val row = alarmRow(queryAlarms().orEmpty(), hour, minute)
+                // 命令有回执不等于开关变了：回查同一时分的闹钟行。
+                // 回查本身失败必须与「成功读取但无此行」区分，不能把 null 当空列表。
+                val after = queryAfterWrite()
+                val row = after?.let { alarmRow(it, hour, minute) }
                 when {
+                    after == null -> results.unconfirmed(
+                        "已执行${if (enable) "启用" else "关闭"}，但回查闹钟 Provider 失败，" +
+                            "无法确认开关状态。请打开时钟应用核对",
+                    )
+
                     row == null -> results.unconfirmed(
                         "已执行${if (enable) "启用" else "关闭"}，但回查不到 $hour:${"%02d".format(minute)} 的闹钟，" +
                             "无法确认是否生效。请打开时钟应用看一眼这条闹钟的开关",
                     )
-                    row.contains("enabled=$flag") -> results.ok(
+                    providerIntField(row, "enabled") == (if (enable) 1 else 0) -> results.ok(
                         "已${if (enable) "启用" else "关闭"} $hour:${"%02d".format(minute)} 的闹钟（回查 enabled=$flag）",
                     )
                     else -> results.unconfirmed(
-                        "闹钟开关未改动：回查 $hour:${"%02d".format(minute)} 仍是 ${Regex("enabled=(\\d)")
-                            .find(row)?.groupValues?.get(1) ?: "未知"}。" +
+                        "闹钟开关未改动：回查 $hour:${"%02d".format(minute)} 仍是 " +
+                            "${providerIntField(row, "enabled")?.toString() ?: "未知"}。" +
                             "部分厂商时钟不开放该字段，请打开时钟应用手动切换",
                     )
                 }
@@ -83,21 +90,27 @@ internal class AlarmOps(private val shell: suspend (String) -> String?) {
                     "或打开时钟应用手动删掉这条闹钟",
             )
         }
-        // 删除命令有回执不等于行没了：回查一遍，还在就如实报失败
-        val after = queryAlarms().orEmpty()
-        return if (after.contains("hour=$hour") && after.contains("minutes=$minute")) {
-            results.unconfirmed(
+        // 删除命令有回执不等于行没了：回查同一条闹钟，还在就如实报失败。
+        // 必须在同一行里按完整字段匹配；分别 contains 可能把两条不同记录拼成目标闹钟。
+        val after = queryAfterWrite()
+        return when {
+            after == null -> results.unconfirmed(
+                "删除命令已执行，但回查闹钟 Provider 失败，无法确认 $hour:${"%02d".format(minute)} 是否已删除。" +
+                    "请打开时钟应用核对，不要把这条当成已确认删除",
+            )
+
+            alarmRow(after, hour, minute) != null -> results.unconfirmed(
                 "已执行删除，但回查时钟 Provider 仍能看到 $hour:${"%02d".format(minute)} 的闹钟。" +
                     "请打开时钟应用手动删除这条",
             )
-        } else {
-            results.ok("已删除 $hour:${"%02d".format(minute)} 的闹钟（回查已不存在；${out.take(200)}）")
+
+            else -> results.ok("已删除 $hour:${"%02d".format(minute)} 的闹钟（回查已不存在；${out.take(200)}）")
         }
     }
 
     // 早退是为了让每个参数校验都紧贴自己的错误文案，硬拆成嵌套反而更难读
     @Suppress("ReturnCount")
-    private suspend fun update(where: String, args: Map<String, String>): OpsResult {
+    private suspend fun update(where: String, hour: Int, minute: Int, args: Map<String, String>): OpsResult {
         val nh = OpsArgs.int(args, "new_hour")
             ?: return results.fail("alarm_manage update 需要 new_hour：改后的小时（0~23），例如 new_hour=8")
         val nm = OpsArgs.int(args, "new_minute")
@@ -105,13 +118,34 @@ internal class AlarmOps(private val shell: suspend (String) -> String?) {
         return updateAlarm(where, listOf(Triple("hour", "i", nh.toString()), Triple("minutes", "i", nm.toString())))
             .fold(
                 {
-                    if (alarmRow(queryAlarms().orEmpty(), nh, nm) != null) {
-                        results.ok("闹钟已改为 $nh:${"%02d".format(nm)}（回查新时间已存在）")
-                    } else {
-                        results.unconfirmed(
+                    val after = queryAfterWrite()
+                    val newRow = after?.let { alarmRow(it, nh, nm) }
+                    val oldRow = after?.let { alarmRow(it, hour, minute) }
+                    when {
+                        after == null -> results.unconfirmed(
+                            "改闹钟时间的命令已执行，但回查闹钟 Provider 失败，无法确认是否生效。" +
+                                "请打开时钟应用核对",
+                        )
+
+                        newRow == null -> results.unconfirmed(
                             "改闹钟时间的命令已执行，但回查不到 $nh:${"%02d".format(nm)} 的闹钟，" +
                                 "无法确认是否生效。请打开时钟应用看一眼列表",
                         )
+
+                        hour != nh || minute != nm -> {
+                            if (oldRow == null) {
+                                results.ok("闹钟已从 $hour:${"%02d".format(minute)} 改为 " +
+                                    "$nh:${"%02d".format(nm)}（回查旧时间已消失、新时间已存在）")
+                            } else {
+                                results.unconfirmed(
+                                    "新时间 $nh:${"%02d".format(nm)} 的闹钟存在，但旧时间 " +
+                                        "$hour:${"%02d".format(minute)} 的记录仍在，无法确认本次修改是否生效。" +
+                                        "请打开时钟应用核对是否产生了重复闹钟",
+                                )
+                            }
+                        }
+
+                        else -> results.ok("闹钟 $nh:${"%02d".format(nm)} 已提交更新（回查该时间仍存在）")
                     }
                 },
                 {
@@ -135,13 +169,43 @@ internal class AlarmOps(private val shell: suspend (String) -> String?) {
         return Result.success(out.take(200))
     }
 
-    /** 从闹钟 Provider 的输出里挑出「某时某分」那一行（写后回查用） */
+    /**
+     * 从闹钟 Provider 的输出里挑出「某时某分」那一行（写后回查用）。
+     *
+     * 不能用 `contains("minutes=$minute")`：查 3 分时会误命中 30 分；
+     * 而且小时和分钟必须来自同一行，否则两条记录可能被误判成目标闹钟仍存在。
+     */
     private fun alarmRow(query: String, hour: Int, minute: Int): String? =
         query.lineSequence()
-            .firstOrNull { it.contains("hour=$hour") && it.contains("minutes=$minute") }
-            ?.trim()
+            .map { it.trim() }
+            .firstOrNull { row ->
+                providerIntField(row, "hour") == hour &&
+                    providerIntField(row, "minutes") == minute
+            }
 
-    /** 依次尝试常见时钟 Provider，返回第一条可用输出 */
+    /** 读取 `hour=7` 这类 Provider 字段，要求数字完整结束（后面只能是逗号、空白或行尾）。 */
+    private fun providerIntField(row: String, name: String): Int? =
+        Regex("""(?:^|[,\s])${Regex.escape(name)}=(\d+)(?=,|\s|$)""")
+            .find(row)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()
+
+    /**
+     * 写入后的定向回查：只查写入时使用的 URI，并保留完整输出。
+     *
+     * 与首次发现 Provider 的 [queryAlarms] 不同，这里不能换另一个 URI 再试，
+     * 否则可能读到另一份数据；也不能截断到 2000 字符，否则目标行落在末尾时会被误判为不存在。
+     * 空字符串与 `No result` 都是成功的空结果；Error/Exception/无通道返回 null。
+     */
+    private suspend fun queryAfterWrite(): String? =
+        shell("content query --uri ${alarmUri()} --projection _id:hour:minutes:enabled:label")
+            ?.takeIf { out ->
+                !out.contains("Error", ignoreCase = true) &&
+                    !out.contains("Exception", ignoreCase = true)
+            }
+
+    /** 依次尝试常见时钟 Provider，返回第一条可用输出；仅列表展示需要截断。 */
     private suspend fun queryAlarms(): String? {
         for (uri in ALARM_URIS) {
             val out = shell("content query --uri $uri --projection _id:hour:minutes:enabled:label") ?: continue
@@ -149,7 +213,7 @@ internal class AlarmOps(private val shell: suspend (String) -> String?) {
                 !out.contains("No result", ignoreCase = true)
             ) {
                 alarmUriInUse = uri
-                return out.take(2000)
+                return out
             }
         }
         alarmUriInUse = null

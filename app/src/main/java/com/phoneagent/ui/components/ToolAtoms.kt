@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.phoneagent.coding.api.CodingToolLabels
 import com.phoneagent.domain.model.ActionType
 import com.phoneagent.ui.icons.AppIcons
 import com.phoneagent.ui.theme.AppSpacing
@@ -102,29 +101,6 @@ fun agentToolIdentity(type: String): ToolIdentity = ToolIdentity(
     icon = CapabilityVisuals.iconOf(type),
     label = CapabilityVisuals.nameOf(type),
 )
-
-/**
- * 编码侧工具（按协议名识别）。
- * 协议名不外露，只用来选图标与中文名；未知工具不硬编名字，如实说"其他工具"。
- */
-fun codingToolIdentity(name: String?): ToolIdentity = ToolIdentity(
-    icon = when (name) {
-        "read_file", "read_files", "write_file", "edit_file", "apply_patch" -> AppIcons.Description
-        "web_fetch", "fetch" -> AppIcons.Globe
-        "tree", "list_dir", "list_files", "glob", "grep", "search_files",
-        "todo_write", "todo_read",
-        -> AppIcons.ListTodo
-
-        "git_read", "git_write" -> AppIcons.History
-        else -> AppIcons.Terminal
-    },
-    label = CodingToolLabels.label(name),
-    // 命令类工具的参数与输出必须等宽照排（Markdown 会把 * 与 - 当格式吃掉）
-    monospace = name in CommandTools,
-)
-
-/** 命令类工具：参数与回传输出按等宽排版 */
-private val CommandTools = setOf("run_command", "bash", "shell")
 
 /**
  * 工具图标方块：卡片左侧识别位。

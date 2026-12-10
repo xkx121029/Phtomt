@@ -2,7 +2,6 @@
 package com.phoneagent.device.ops
 
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -23,6 +22,8 @@ internal class CalendarOps(
     private val channelAdvice: () -> String,
 ) {
 
+    private val timeParser = CalendarTimeParser()
+    private val updateTimes = CalendarUpdateTimesResolver(timeParser, ::findEvent)
     private val results = OpsResults
 
     /**
@@ -89,11 +90,15 @@ internal class CalendarOps(
         if (title.isEmpty()) return results.fail("calendar_op create 需要 title（事件标题）")
         val startText = args["start"]?.trim().orEmpty()
         if (startText.isEmpty()) return results.fail("calendar_op create 需要 start（如「2026-11-05 09:00」）")
-        val startMs = parseTime(startText)
+        val startMs = timeParser.parseTime(startText)
             ?: return results.fail("读不懂 start=$startText；请写成「YYYY-MM-DD HH:mm」或毫秒时间戳")
         val endMs = args["end"]?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
-            parseTime(text) ?: return results.fail("读不懂 end=$text；请写成「YYYY-MM-DD HH:mm」或毫秒时间戳")
+            timeParser.parseEndTime(text, startMs)
+                ?: return results.fail("读不懂 end=$text；请写成「YYYY-MM-DD HH:mm」或毫秒时间戳")
         } ?: (startMs + (OpsArgs.long(args, "duration_min") ?: 60L) * 60_000L)
+        if (endMs <= startMs) {
+            return results.fail("结束时间必须晚于开始时间；跨天的仅时分结束时间（如 23:00 → 01:00）会自动算到次日")
+        }
         val calendarId = OpsArgs.long(args, "calendar_id") ?: 1L
         val allDay = OpsArgs.bool(args, "all_day") ?: false
         val binds = buildList {
@@ -127,16 +132,14 @@ internal class CalendarOps(
     private suspend fun update(args: Map<String, String>): OpsResult {
         val id = args["event_id"]?.trim().orEmpty()
         if (id.isEmpty()) return results.fail("calendar_op update 需要 event_id（从 calendar_op list 结果里取）")
+        val times = updateTimes.resolve(id, args)
+        if (times.error != null) return results.fail(times.error)
+        val newStartMs = times.startMs
+        val newEndMs = times.endMs
         val binds = buildList {
             args["title"]?.trim()?.takeIf { it.isNotEmpty() }?.let { add("title:s:${ShellQuote.of(it)}") }
-            args["start"]?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
-                val ms = parseTime(text) ?: return results.fail("读不懂 start=$text；请写成「YYYY-MM-DD HH:mm」")
-                add("dtstart:l:$ms")
-            }
-            args["end"]?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
-                val ms = parseTime(text) ?: return results.fail("读不懂 end=$text；请写成「YYYY-MM-DD HH:mm」")
-                add("dtend:l:$ms")
-            }
+            newStartMs?.let { add("dtstart:l:$it") }
+            newEndMs?.let { add("dtend:l:$it") }
             OpsArgs.bool(args, "all_day")?.let { add("allDay:i:${if (it) 1 else 0}") }
         }
         if (binds.isEmpty()) {
@@ -145,9 +148,8 @@ internal class CalendarOps(
         // 记录「改完之后应该读到什么」，用于写后回查
         val expects = buildList {
             args["title"]?.trim()?.takeIf { it.isNotEmpty() }?.let { add("title=$it") }
-            args["start"]?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
-                parseTime(text)?.let { add("dtstart=$it") }
-            }
+            newStartMs?.let { add("dtstart=$it") }
+            newEndMs?.let { add("dtend=$it") }
             OpsArgs.bool(args, "all_day")?.let { add("allDay=${if (it) 1 else 0}") }
         }
         val out = shell(
@@ -209,40 +211,6 @@ internal class CalendarOps(
         return out.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.contains("_id=") && !it.startsWith("No result") }
-    }
-
-    /**
-     * 时间解析：纯数字按毫秒时间戳；否则依次尝试几种常见写法。
-     * 只到分钟精度——日历事件的秒级误差没有意义，少给模型一种"猜格式"的负担。
-     */
-    // 分派函数多处早退以保证可读性，此处按规则豁免
-    @Suppress("ReturnCount")
-    fun parseTime(raw: String): Long? {
-        val text = raw.trim()
-        text.toLongOrNull()?.let { return it }
-        val patterns = listOf(
-            "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd",
-            "MM-dd HH:mm", "M月d日 HH:mm", "M月d日",
-        )
-        for (p in patterns) {
-            val fmt = SimpleDateFormat(p, Locale.getDefault()).apply { isLenient = false }
-            val parsed = runCatching { fmt.parse(text) }.getOrNull() ?: continue
-            if (parsed != null) return parsed.time
-        }
-        // 只给了「HH:mm」：按今天算，已过去则顺延到明天
-        runCatching {
-            SimpleDateFormat("HH:mm", Locale.getDefault()).apply { isLenient = false }.parse(text)
-        }.getOrNull()?.let { t ->
-            val cal = Calendar.getInstance().apply {
-                time = t
-                val now = Calendar.getInstance()
-                set(Calendar.YEAR, now.get(Calendar.YEAR))
-                set(Calendar.DAY_OF_YEAR, now.get(Calendar.DAY_OF_YEAR))
-                if (timeInMillis <= now.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
-            }
-            return cal.timeInMillis
-        }
-        return null
     }
 
     private companion object {

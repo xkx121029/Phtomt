@@ -103,4 +103,76 @@ class StepTextsTest {
     fun `无任务记忆时返回空串`() {
         assertEquals("", StepTexts.taskMemory(null, completedSteps = 3, totalPlannedSteps = 5))
     }
+
+    // ==================== 已执行操作时间线 ====================
+
+    private fun tapRecord(step: Int, label: String, taskId: Long = 7L, confirmed: Boolean = true) = StepRecord(
+        step = step,
+        taskId = taskId,
+        action = AgentAction(type = "tap", target = com.phoneagent.domain.model.ActionTarget(value = label)),
+        isConfirmed = confirmed,
+    )
+
+    @Test
+    fun `时间线按步号逐行输出操作与结果`() {
+        val text = StepTexts.opsTimeline(
+            listOf(tapRecord(1, "搜索"), tapRecord(2, "确定", confirmed = false)),
+            taskId = 7L,
+            lang = PromptLang.CN,
+        )
+        assertTrue(text.contains("本任务已执行的操作"))
+        assertTrue(text.contains("1. tap「搜索」 ✅"))
+        assertTrue(text.contains("2. tap「确定」 ⚠️"))
+    }
+
+    @Test
+    fun `时间线只纳入本任务的记录`() {
+        val text = StepTexts.opsTimeline(
+            listOf(tapRecord(1, "上一次任务的按钮", taskId = 1L), tapRecord(2, "本次按钮", taskId = 7L)),
+            taskId = 7L,
+            lang = PromptLang.CN,
+        )
+        assertTrue(text.contains("本次按钮"))
+        assertTrue(!text.contains("上一次任务的按钮"))
+    }
+
+    @Test
+    fun `同一步多条记录只保留最终结论`() {
+        val text = StepTexts.opsTimeline(
+            listOf(
+                tapRecord(3, "重试目标", confirmed = false),
+                tapRecord(3, "重试目标", confirmed = true),
+            ),
+            taskId = 7L,
+            lang = PromptLang.CN,
+        )
+        assertEquals(1, text.lines().count { it.startsWith("3. ") })
+        assertTrue(text.contains("3. tap「重试目标」 ✅"))
+    }
+
+    @Test
+    fun `时间线跳过 wait 且不截断步数`() {
+        val records = (1..30).map { tapRecord(it, "步骤$it") } +
+            StepRecord(step = 31, taskId = 7L, action = AgentAction(type = "wait"), isConfirmed = true)
+        val text = StepTexts.opsTimeline(records, taskId = 7L, lang = PromptLang.CN)
+        assertTrue(!text.contains("wait"))
+        // 不做步数上限：最早的与最新的都要在
+        assertTrue(text.contains("1. tap「步骤1」"))
+        assertTrue(text.contains("30. tap「步骤30」"))
+        assertEquals(30, text.lines().count { it.isNotBlank() } - 1)
+    }
+
+    @Test
+    fun `时间线不截断动作载荷`() {
+        val longText = "一段很长的输入内容".repeat(20)
+        val text = StepTexts.opsTimeline(listOf(tapRecord(1, longText)), taskId = 7L, lang = PromptLang.CN)
+        assertTrue("载荷不应被截断：$text", text.contains(longText))
+    }
+
+    @Test
+    fun `英文时间线跟随提示词语言`() {
+        val text = StepTexts.opsTimeline(listOf(tapRecord(1, "Search")), taskId = 7L, lang = PromptLang.EN)
+        assertTrue(text.contains("Operations already performed in this task"))
+        assertTrue(text.contains("1. tap \"Search\" ✅"))
+    }
 }

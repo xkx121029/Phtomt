@@ -146,8 +146,7 @@ val dataPackages = listOf(
     "com/phoneagent/data/export",
 )
 val coverageThreshold = 0.28
-// 1351 → 1350：`AgentSurface` 下沉到 `:domain` 带走 1 行可执行代码，2026-11-25 CI 第 9 步因此红
-val coverageMinLines = 1350
+val coverageMinLines = 1351
 
 data class LineCoverage(val covered: Int, val total: Int)
 
@@ -156,9 +155,6 @@ fun lineCounterOf(block: String): Pair<Int, Int>? {
         .findAll(block).lastOrNull() ?: return null
     return counter.groupValues[1].toInt() to counter.groupValues[2].toInt()
 }
-
-// 覆盖率闸门失败时的逐类诊断（实现在 root 的 gradle/coverage-shame.gradle.kts，六个模块共用一份）。
-val coverageShame = rootProject.extra["coverageShame"] as (String, (String) -> Boolean, Int, Int?, String) -> String
 
 val checkDataCoverage by tasks.registering {
     group = "verification"
@@ -189,29 +185,13 @@ val checkDataCoverage by tasks.registering {
         }
         if (total < coverageMinLines) {
             throw GradleException(
-                "com/phoneagent/data 只剩 $total 行可执行代码（下限 $coverageMinLines）：子包里的类被搬走了？\n" +
-                    coverageShame(
-                        text,
-                        { name: String -> dataPackages.any { pkg -> name.startsWith("$pkg/") } },
-                        total,
-                        coverageMinLines,
-                        "data/build.gradle.kts 的 coverageMinLines",
-                    ),
+                "com/phoneagent/data 只剩 $total 行可执行代码（下限 $coverageMinLines）：子包里的类被搬走了？",
             )
         }
         val ratio = covered.toDouble() / total
         val pct = "%.1f%%".format(ratio * 100)
         if (ratio + 1e-9 < coverageThreshold) {
-            throw GradleException(
-                "com/phoneagent/data 行覆盖率 $pct < 阈值 ${"%.0f%%".format(coverageThreshold * 100)}（$covered/$total）。\n" +
-                    coverageShame(
-                        text,
-                        { name: String -> dataPackages.any { pkg -> name.startsWith("$pkg/") } },
-                        total,
-                        null,
-                        "data/build.gradle.kts 的 coverageThreshold",
-                    ),
-            )
+            throw GradleException("com/phoneagent/data 行覆盖率 $pct < 阈值 ${"%.0f%%".format(coverageThreshold * 100)}（$covered/$total）。")
         }
         logger.lifecycle(
             "覆盖率闸门通过：com/phoneagent/data $pct ≥ ${"%.0f%%".format(coverageThreshold * 100)}" +

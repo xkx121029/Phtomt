@@ -190,9 +190,6 @@ class MainViewModel(
 
     fun startPlanning(task: String) = agentDomain.startPlanning(task)
 
-    /** 规划失败卡的重试：重新规划同一条待规划任务 */
-    fun retryPlanning() = agentDomain.retryPlanning()
-
     /** 对话页直提（对话模式，只作答不执行，语义见 [AgentTaskDelegate.submitChatTurn]） */
     fun submitChatTurn(task: String) = agentDomain.submitChatTurn(task)
 
@@ -483,18 +480,6 @@ class MainViewModel(
     val skills: StateFlow<List<Skill>> get() = skillDomain.skills
 
     fun skillAll(): List<Skill> = skillDomain.skillAll()
-
-    val acaSkills: StateFlow<List<com.phoneagent.coding.api.AcaSkillSummary>> get() = skillDomain.acaSkills
-
-    /** 扫描进行中（true 时主页显示"正在扫描"占位） */
-    val acaScanning: StateFlow<Boolean> get() = skillDomain.acaScanning
-
-    /** 损坏包的「目录名：原因」列表，主页以弱化文本提示 */
-    val acaSkillErrors: StateFlow<List<String>> get() = skillDomain.acaSkillErrors
-
-    /** 重新扫描 ACA 技能目录（流式追加、60 秒 TTL、重入与取消语义见 [SkillDelegate.refreshAcaSkills]） */
-    fun refreshAcaSkills(context: Context, force: Boolean = false) =
-        skillDomain.refreshAcaSkills(context, force)
 
     /** 在新增时自动分配一个未占用的 id */
     fun nextSkillId(prefix: String = "skill_user"): String = skillDomain.nextSkillId(prefix)

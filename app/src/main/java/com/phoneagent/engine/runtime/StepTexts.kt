@@ -1,6 +1,8 @@
 package com.phoneagent.engine.runtime
 
 import com.phoneagent.data.store.TaskMemoryEntry
+import com.phoneagent.domain.model.ActionType
+import com.phoneagent.domain.model.AgentAction
 import com.phoneagent.domain.model.StepRecord
 import com.phoneagent.engine.PromptLang
 import com.phoneagent.engine.execution.VerifyRules
@@ -46,6 +48,87 @@ internal object StepTexts {
             else "⚠️ delivered but unconfirmed (page unreadable): $fact"
         }
     }
+
+    /**
+     * 本任务已执行操作的时间线（一行一步），注入每轮决策上下文。
+     *
+     * 对话历史已全量发送，这段是给模型一份**结构化、可扫读**的操作台账：
+     * 前面点过什么、填过什么、哪条路已经证明走不通，一眼能看到，不必在长对话里翻找。
+     *
+     * 口径：
+     * - 只取本任务（[taskId]）的记录；同一步因重试落了多条时取最后一条（最终结论）；
+     * - 跳过 wait：纯等待不是决策，写进时间线只会挤占篇幅；
+     * - 不做步数与长度截断：宁可长一点，也不能让模型看不到早期操作。
+     */
+    fun opsTimeline(
+        history: List<StepRecord>,
+        taskId: Long,
+        lang: PromptLang,
+    ): String {
+        val perStep = history
+            .filter { it.taskId == taskId }
+            .filter { (ActionType.ALIAS[it.action?.type] ?: it.action?.type) != ActionType.WAIT }
+            .groupBy { it.step }
+            .map { it.value.last() }
+        if (perStep.isEmpty()) return ""
+        val cn = lang == PromptLang.CN
+        val sb = StringBuilder()
+        sb.append(
+            if (cn) {
+                "\n\n## 本任务已执行的操作（按执行顺序，最新在最后；不要重复已成功的步骤，也不要重复已验证无效的做法）"
+            } else {
+                "\n\n## Operations already performed in this task " +
+                    "(in order, newest last; do not repeat succeeded steps or methods already proven ineffective)"
+            },
+        )
+        perStep.forEach { r ->
+            sb.append('\n').append(r.step).append(". ")
+                .append(actionBrief(r.action, cn)).append(' ').append(statusMark(r))
+        }
+        return sb.toString()
+    }
+
+    /** 一步动作的紧凑描述：动作类型 + 作用对象/载荷，供时间线使用（不是给用户看的长文案） */
+    private fun actionBrief(action: AgentAction?, cn: Boolean): String {
+        if (action == null) return "-"
+        val type = action.type
+        val payload = when (type) {
+            ActionType.TYPE_TEXT -> action.text
+            ActionType.LAUNCH, ActionType.OPEN ->
+                action.app ?: action.packageName ?: action.uri ?: action.target?.value
+            ActionType.SHELL -> action.command
+            ActionType.SWIPE, ActionType.SWIPE_UP, ActionType.SWIPE_DOWN, ActionType.SWIPE_LEFT,
+            ActionType.SWIPE_RIGHT -> action.direction
+            ActionType.KEY, ActionType.BACK, ActionType.HOME, ActionType.RECENTS -> action.keycode
+            in TARGET_BRIEF_TYPES -> action.target?.value ?: action.text ?: action.args?.get("target")
+            in PAYLOAD_BRIEF_TYPES -> action.summary ?: action.text
+            else -> action.target?.value ?: action.text ?: action.summary
+        }
+        // 只把换行压成空格保证「一行一步」，内容本身不截断
+        val clean = payload?.trim()?.replace('\n', ' ')
+        if (clean.isNullOrEmpty()) return type
+        return if (cn) "$type「$clean」" else "$type \"$clean\""
+    }
+
+    /** 一句结论符号：只回符号不回细节，细节在前面的「上一步结果」里 */
+    private fun statusMark(r: StepRecord): String = when {
+        r.isConfirmed -> "✅"
+        r.verificationResult == VerifyRules.STATUS_NO_EFFECT -> "❌"
+        r.verificationResult == VerifyRules.STATUS_FAILED -> "❌"
+        else -> "⚠️"
+    }
+
+    /** 时间线里取「作用对象」的动作：屏幕上点了/滑到的是哪个控件 */
+    private val TARGET_BRIEF_TYPES = setOf(
+        ActionType.CLICK, ActionType.TAP, ActionType.LONG_CLICK, ActionType.LONG_PRESS,
+        ActionType.SCROLL_TO, ActionType.A11Y_CALL,
+    )
+
+    /** 时间线里取「载荷摘要」的动作：本身不操作界面，结论比作用对象更有信息量 */
+    private val PAYLOAD_BRIEF_TYPES = setOf(
+        ActionType.SAY, ActionType.REMEMBER, ActionType.WRITE_DOC, ActionType.DEVICE_QUERY,
+        ActionType.MCP_CALL,
+    )
 
     /** 渲染任务记忆，注入每轮决策上下文（目标与用户要求是固定部分，进度是滚动的） */
     fun taskMemory(mem: TaskMemoryEntry?, completedSteps: Int, totalPlannedSteps: Int): String {

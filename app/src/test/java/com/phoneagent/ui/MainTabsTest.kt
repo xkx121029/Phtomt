@@ -22,17 +22,17 @@ class MainTabsTest {
     @Test
     fun `默认配置产出全部Tab且顺序一致`() {
         assertEquals(allIds, idsOf(allIds, allIds))
-        assertEquals(listOf("home", "chat", "coding", "agent", "memory", "settings"), idsOf(allIds, allIds))
+        assertEquals(listOf("home", "chat", "agent", "memory", "settings"), idsOf(allIds, allIds))
     }
 
     @Test
     fun `脏id被滤掉_缺省Tab按默认顺序补齐`() {
         val result = idsOf(
-            order = listOf("home", "bogus_tab", "coding", "settings"),
+            order = listOf("home", "bogus_tab", "agent", "settings"),
             visible = allIds,
         )
-        // bogus 滤掉；order 里没有的 chat/agent/memory 按默认顺序追加在尾部
-        assertEquals(listOf("home", "coding", "settings", "chat", "agent", "memory"), result)
+        // bogus 滤掉；order 里没有的 chat/memory 按默认顺序追加在尾部
+        assertEquals(listOf("home", "agent", "settings", "chat", "memory"), result)
     }
 
     @Test
@@ -41,7 +41,7 @@ class MainTabsTest {
             order = listOf("home", "chat", "chat", "agent"),
             visible = allIds,
         )
-        assertEquals(listOf("home", "chat", "agent", "coding", "memory", "settings"), result)
+        assertEquals(listOf("home", "chat", "agent", "memory", "settings"), result)
     }
 
     @Test
@@ -58,15 +58,15 @@ class MainTabsTest {
 
     @Test
     fun `可见串里的脏id不影响结果`() {
-        val result = idsOf(order = allIds, visible = listOf("chat", "junk", "coding"))
-        assertEquals(listOf("home", "chat", "coding", "settings"), result)
+        val result = idsOf(order = allIds, visible = listOf("chat", "junk", "agent"))
+        assertEquals(listOf("home", "chat", "agent", "settings"), result)
     }
 
     // ==================== TabPrefsCodec round-trip ====================
 
     @Test
     fun `编解码round_trip无损`() {
-        val ids = listOf("home", "chat", "coding", "agent", "memory", "settings")
+        val ids = listOf("home", "chat", "agent", "memory", "settings")
         assertEquals(ids, TabPrefsCodec.decode(TabPrefsCodec.encode(ids)))
         val shuffled = listOf("agent", "home", "memory", "settings")
         assertEquals(shuffled, TabPrefsCodec.decode(TabPrefsCodec.encode(shuffled)))

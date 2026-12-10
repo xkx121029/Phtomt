@@ -189,14 +189,14 @@ class AfterObservationPolicyTest {
     }
 
     @Test
-    fun `差异摘要限长且不超节点上限`() {
+    fun `差异摘要不截断节点与标签`() {
         val before = snapshot("")
         val added = (0 until 60).map { element(it, "控件$it", clickable = true) }
         val now = snapshot("", *added.toTypedArray())
         val diff = AfterObservationPolicy.buildDiff(before, now)
-        assertTrue("摘要应限长", diff.length <= AfterObservationPolicy.MAX_DIFF_TEXT)
-        // 最多列 8 个标签 + "等 N 个"，不该把 60 个标签全铺出来
-        assertTrue("标签应截断：$diff", diff.contains("等"))
+        // 60 个新增控件必须全部铺出来：截掉的那些往往正是模型需要的变化
+        assertTrue("应列出全部新增标签：$diff", (0 until 60).all { diff.contains("控件$it") })
+        assertTrue("不应出现省略标记：$diff", !diff.contains("等 "))
     }
 
     @Test

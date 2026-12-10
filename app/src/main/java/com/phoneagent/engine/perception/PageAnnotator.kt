@@ -284,7 +284,8 @@ object PageAnnotator {
             "completion" -> sb.append("；任务可能已完成")
             else -> {
                 val labels = snapshot.elements.mapNotNull { it.effectiveLabel() }
-                if (labels.isNotEmpty()) sb.append("；主要控件：${labels.take(6).joinToString("、")}")
+                // 不做数量截断：被裁掉的标签正是 AI 判断页面状态与可点目标的依据
+                if (labels.isNotEmpty()) sb.append("；主要控件：${labels.joinToString("、")}")
             }
         }
         return sb.toString()

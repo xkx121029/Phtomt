@@ -14,7 +14,22 @@ import org.junit.Test
  */
 class CalendarTimeParseTest {
 
-    private val ops = CalendarOps(shell = { null }, channelAdvice = { "" })
+    private val ops = CalendarTimeParser()
+
+    /** 固定本地时间 2026-12-05 15:30，避免跨年/跨天用例受执行时刻影响。 */
+    private fun fixedOpsAt(hour: Int = 15, minute: Int = 30): CalendarTimeParser {
+        val calendar = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 5, hour, minute, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val nowMs = calendar.timeInMillis
+        return CalendarTimeParser(now = { nowMs })
+    }
+
+    private fun format(ms: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(ms))
 
     @Test
     fun `纯数字按毫秒时间戳处理`() {
@@ -57,6 +72,53 @@ class CalendarTimeParseTest {
     fun `无法识别的文本返回null而不是抛异常`() {
         assertNull(ops.parseTime("下周三下午"))
         assertNull(ops.parseTime(""))
+    }
+
+    @Test
+    fun `无年份月日不会默认成1970_已过去的日期顺延到明年`() {
+        val ms = fixedOpsAt().parseTime("11-05 09:00")
+
+        assertNotNull(ms)
+        assertEquals("2027-11-05 09:00", format(ms!!))
+    }
+
+    @Test
+    fun `无年份中文月日的未来日期保留在今年`() {
+        val ms = fixedOpsAt().parseTime("12月20日 10:15")
+
+        assertNotNull(ms)
+        assertEquals("2026-12-20 10:15", format(ms!!))
+    }
+
+    @Test
+    fun `无年份日期只有日期时_今天仍算今天而不是明年`() {
+        val ms = fixedOpsAt().parseTime("12-05")
+
+        assertNotNull(ms)
+        assertEquals("2026-12-05 00:00", format(ms!!))
+    }
+
+    @Test
+    fun `HHmm已过时顺延到明天_未过时保留今天`() {
+        assertEquals("2026-12-06 09:00", format(fixedOpsAt().parseTime("09:00")!!))
+        assertEquals("2026-12-05 16:00", format(fixedOpsAt().parseTime("16:00")!!))
+    }
+
+    @Test
+    fun `仅时分的结束时间以开始日期为锚并在不晚于开始时跨天`() {
+        val parser = fixedOpsAt()
+        val start = parser.parseTime("2026-12-05 23:00")!!
+
+        val end = parser.parseEndTime("01:00", start)
+
+        assertEquals("2026-12-06 01:00", format(end!!))
+    }
+
+    @Test
+    fun `非法日期不会宽松进位`() {
+        assertNull(fixedOpsAt().parseTime("02-30 09:00"))
+        assertNull(fixedOpsAt().parseTime("25:99"))
+        assertNull(fixedOpsAt().parseTime("2026-12-20 10:00 额外文本"))
     }
 
     @Test

@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoneagent.engine.AgentEngine
-import com.phoneagent.engine.coding.CodingAgentBridge
 import com.phoneagent.ui.MainViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,22 +50,6 @@ fun rememberConversationSummary(): ConversationSummary {
 }
 
 /** 经典 Agent 模式与工作台共用同一份摘要逻辑。 */
-@Composable
-fun rememberCodingConversationSummaryText(bridge: CodingAgentBridge): String {
-    val summary = rememberConversationSummary()
-    val text by summary.text.collectAsStateWithLifecycle()
-    val state by bridge.uiSession.conversation.collectAsStateWithLifecycle()
-    LaunchedEffect(state.busy, state.messages.lastOrNull()) {
-        if (!state.busy) {
-            val transcript = state.messages.map { (if (it.role == "user") "用户：" else "助手：") + it.text }
-                .joinToString("\n").takeLast(7000)
-            if (transcript.isBlank()) summary.reset()
-            else summary.submit(transcript, state.messages.lastOrNull { it.role == "user" }?.text ?: "继续 Coding 对话")
-        }
-    }
-    return text
-}
-
 @Composable
 fun rememberConversationSummaryText(vm: MainViewModel): String {
     val summary = rememberConversationSummary()

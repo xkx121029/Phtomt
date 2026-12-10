@@ -53,9 +53,12 @@ internal object AiRetryPolicy {
      */
     internal fun backoffDelayMs(status: Int, attempt: Int): Long? = when {
         status == 429 ->
-            if (attempt >= MAX_429_RETRIES) null
+            // attempt 是「即将进行的第几次重试」（首次请求后的第一次重试为 1），
+            // 因此这里必须用 >；旧实现用 >=，会让注释承诺的 8s 第三次退避永远不可达。
+            if (attempt > MAX_429_RETRIES) null
             else (BASE_429_DELAY_MS shl (attempt - 1).coerceAtLeast(0)).coerceAtMost(MAX_BACKOFF_MS)
 
+        // 非 429 总共最多两次请求：attempt=1 是第二次请求前的最后一次退避。
         attempt >= MAX_NON_429_RETRIES -> null
         else -> INITIAL_DELAY_MS
     }
@@ -89,7 +92,7 @@ internal class AiTransport(private val client: OkHttpClient, private val json: J
     /**
      * 执行非流式请求并返回模型正文，带 429 退避重试。
      * - [extractText] 为 null 时按 OpenAI ChatResponse 解析；非空时交给协议适配器解析
-     * - 429（限流）：指数退避 4s/8s/16s/32s，最多 5 次尝试
+     * - 429（限流）：退避 2s/4s/8s，首次请求之外最多重试 3 次
      * - 401/403/404（鉴权/地址错误）：不重试，直接失败（对齐能力探测链路 probeBlocker 的"整体失败"口径）
      * - 其他失败：快速重试 1 次（800ms）
      */

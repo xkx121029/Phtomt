@@ -70,7 +70,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
@@ -100,7 +99,6 @@ import com.phoneagent.ui.agent.AgentScreen
 import com.phoneagent.ui.agent.DocViewerScreen
 import com.phoneagent.ui.agent.MarkdownReaderScreen
 import com.phoneagent.ui.chat.ChatScreen
-import com.phoneagent.ui.coding.CodingScreen
 import com.phoneagent.ui.components.AppSnackbar
 import com.phoneagent.ui.components.GlassSurface
 import com.phoneagent.ui.components.GlassSurfaceStyle
@@ -250,11 +248,6 @@ sealed class ExtrasPage {
     object Memory : ExtrasPage()
     /** 内置浏览器：AI 上网/操作网页的落点，用户也可直接当浏览窗口用 */
     object Browser : ExtrasPage()
-    /**
-     * 编码工作台：编码 Tab 不在（被人为隐藏或被合并进 Agent 页）时的落点。
-     * 合并形态下，Agent 页的编码卡片与分享文件都从这里下钻，编码界面本身不改。
-     */
-    object Coding : ExtrasPage()
 }
 
 /** ExtrasPage 状态保存：跨进程重建后恢复当前二级页 */
@@ -267,7 +260,6 @@ private val ExtrasPageSaver = listSaver<ExtrasPage?, Any?>(
             is ExtrasPage.Skill -> listOf("skill")
             is ExtrasPage.Memory -> listOf("memory")
             is ExtrasPage.Browser -> listOf("browser")
-            is ExtrasPage.Coding -> listOf("coding")
         }
     },
     restore = { list ->
@@ -278,7 +270,6 @@ private val ExtrasPageSaver = listSaver<ExtrasPage?, Any?>(
             "skill" -> ExtrasPage.Skill
             "memory" -> ExtrasPage.Memory
             "browser" -> ExtrasPage.Browser
-            "coding" -> ExtrasPage.Coding
             else -> null
         }
     },
@@ -491,7 +482,6 @@ private fun ActivityContent(
     // 任务文本按「运行中 → 追加队列；空闲 → 开新任务」路由，与悬浮窗排队模式同源；
     // 消费完即清掉 data 与 extra，避免 onNewIntent 复用同一 Intent 时重复起任务。
     val entryTick by entrySignal.collectAsStateWithLifecycle()
-    val entryScope = rememberCoroutineScope()
     // 外部来源的任务先挂在这里等用户点一次确认，不直接开跑。判据是「来源能不能证明是本应用自己」
     // （见 EntryTrust），不是「走的深链还是 extras」——自定义 scheme 谁都能构造，
     // extras 更是任何应用一行 startActivity 就能塞进来，按形状判等于留一条不经确认的通道。
@@ -507,24 +497,8 @@ private fun ActivityContent(
                 if (target.resume) vm.resumeFromCheckpoint()
             }
             is com.phoneagent.feature.entry.TaskEntry.Target.SharedFiles -> {
-                // 文件先落进临时编码区，再切到编码页——编码页在那里把附件挂进输入区。
-                // 编码 Tab 被用户在设置里隐藏时，落到全屏编码二级页，
-                // 文件始终有地方去，不再因为"页签不在"而丢掉
-                val s = vm.settingsFlow.value
-                val codingIndex = MainTabs.visibleTabs(s.tabOrder, s.tabVisible, s.agentSurface)
-                    .indexOfFirst { it.id == MainTabs.CODING }
-                // 落盘是 IO，放到协程里做，别在主线程抠住第一帧
-                if (codingIndex >= 0) {
-                    extrasPage = null
-                    selected = codingIndex
-                } else {
-                    extrasPage = ExtrasPage.Coding
-                }
-                entryScope.launch {
-                    com.phoneagent.coding.api.CodingShareIntake
-                        .import(activity, target.uris.map { android.net.Uri.parse(it) })
-                        .onFailure { snackbarState.show(it.message ?: "文件导入失败", SnackbarType.ERROR) }
-                }
+                // 编码工作区已从本工程拆出：分享进来的文件没有落点，如实告知而不是静默丢弃
+                snackbarState.show("当前版本不含文件工作区，分享的文件未导入", SnackbarType.ERROR)
             }
         }
         if (target is com.phoneagent.feature.entry.TaskEntry.Target.Navigate && !target.memory) {
@@ -731,7 +705,6 @@ private fun ActivityContent(
                                             backLabel = backLabel,
                                             backIcon = backIcon,
                                             onBack = { extrasPage = null },
-                                            onOpenMarkdownFullscreen = { markdownReader = it },
                                         )
                                     } else {
                                         AnimatedContent(
@@ -792,7 +765,6 @@ private fun ActivityContent(
                                                                 selected = tabIndex(vm.settingsFlow.value,
                                                                     MainTabs.SETTINGS)
                                                             },
-                                                            onOpenMarkdownFullscreen = { markdownReader = it },
                                                             // 工作台的顶栏汉堡同样会展开任务抽屉，导航让位走同一条通道
                                                             onDrawerOpenChange = { taskDrawerOpen = it },
                                                         )
@@ -863,15 +835,6 @@ private fun ActivityContent(
                                                         },
                                                     )
                                                     MainTabs.CHAT -> ChatScreen(vm, contentMod)
-                                                    MainTabs.CODING -> CodingScreen(
-                                                        vm, contentMod,
-                                                        onOpenMarkdownFullscreen = { markdownReader = it },
-                                                        // 运行时不可用时给一条明路：切到「设置 → 编码环境」
-                                                        onOpenEnvSettings = {
-                                                            settingsLanding = SettingsPage.CODING_ENV
-                                                            selected = tabIndex(vm.settingsFlow.value, MainTabs.SETTINGS)
-                                                        },
-                                                    )
                                                     MainTabs.MEMORY -> MemoryGraphScreen(vm, contentMod)
                                                     else -> {}
                                                 }
@@ -1358,8 +1321,6 @@ private fun ExtrasPageContent(
     backLabel: String,
     backIcon: ImageVector,
     onBack: () -> Unit,
-    /** 二级页里的编码页同样要能全屏通读 AI 回返的正文 */
-    onOpenMarkdownFullscreen: (String) -> Unit = {},
 ) {
     androidx.compose.foundation.layout.Column(
         modifier = modifier.fillMaxSize(),
@@ -1385,11 +1346,6 @@ private fun ExtrasPageContent(
             )
             ExtrasPage.Browser -> com.phoneagent.ui.browser.BrowserScreen(
                 Modifier.weight(1f).padding(horizontal = 0.dp),
-            )
-            ExtrasPage.Coding -> CodingScreen(
-                vm,
-                Modifier.weight(1f).padding(horizontal = 0.dp),
-                onOpenMarkdownFullscreen = onOpenMarkdownFullscreen,
             )
         }
         // 底部大圆角出口：文案跟着落点走（主页 / 当前 Tab）

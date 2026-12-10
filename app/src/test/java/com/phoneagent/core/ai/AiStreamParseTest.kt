@@ -28,8 +28,8 @@ class AiStreamParseTest {
             full.append(delta)
             obj = obj ?: parser.nextObject(full)
         }
-        assertTrue("闭合后应返回对象：$obj", obj != null && obj!!.startsWith("{") && obj!!.endsWith("}"))
-        val parsed = json.decodeFromString(AgentIntent.serializer(), obj!!)
+        assertTrue("闭合后应返回对象：$obj", obj != null && obj.startsWith("{") && obj.endsWith("}"))
+        val parsed = json.decodeFromString(AgentIntent.serializer(), checkNotNull(obj))
         assertEquals("tap", parsed.intent)
         assertEquals("确定", parsed.target?.value)
     }
@@ -63,6 +63,31 @@ class AiStreamParseTest {
         full.append("{\"intent\":\"back\"}")
         val obj = parser.nextObject(full)
         assertEquals("back", json.decodeFromString(AgentIntent.serializer(), obj!!).intent)
+    }
+
+    @Test
+    fun `顶层数组闭合后扫描器锁住_不会继续返回第二个意图对象`() {
+        val parser = IncrementalIntentParser()
+        val raw = """[{"unknown":"first"},{"intent":"tap","target":{"by":"text","value":"确定"}}]"""
+        val full = StringBuilder(raw)
+
+        val array = parser.nextObject(full)
+        assertEquals(raw, array)
+        assertNull("数组闭合后不能再扫描出第二个对象", parser.nextObject(full))
+    }
+
+    @Test
+    fun `数组前有说明文字时扫描器仍从真正的数组起点返回整体`() {
+        val parser = IncrementalIntentParser()
+        val raw = "见[备注]：\n[{\"intent\":\"back\"},{\"intent\":\"home\"}]"
+        val full = StringBuilder(raw)
+
+        val array = parser.nextObject(full)
+
+        val value = checkNotNull(array)
+        assertTrue(value.startsWith("[{\"intent\":\"back\"}"))
+        assertTrue(value.endsWith("}]"))
+        assertNull(parser.nextObject(full))
     }
 
     // ---------- 本地修复 ----------
@@ -109,6 +134,96 @@ class AiStreamParseTest {
         val repaired = IntentJsonRepair.repair(original)
         assertEquals(original, repaired)
         assertEquals("click", json.decodeFromString(AgentIntent.serializer(), repaired!!).intent)
+    }
+
+    // ---------- AgentIntent 多级解析 ----------
+
+    private val intentParser = AiIntentParser(
+        Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        },
+    )
+
+    @Test
+    fun `意图解析能跳过解释文字并忽略未知字段`() {
+        val raw = "下一步应该点击搜索框：\n" +
+            """{"intent":"tap","target":{"by":"text","value":"搜索"},"unknown_future_field":true}""" +
+            "\n请确认。"
+
+        val intent = intentParser.parseAgentIntentOrNull(raw)
+
+        assertEquals("tap", intent?.intent)
+        assertEquals("搜索", intent?.target?.value)
+    }
+
+    @Test
+    fun `意图数组取第一个可执行意图`() {
+        val raw = """[{"intent":"back"},{"intent":"tap","target":{"by":"text","value":"确定"}}]"""
+
+        val intent = intentParser.parseAgentIntentOrNull(raw)
+
+        assertEquals("back", intent?.intent)
+    }
+
+    @Test
+    fun `数组后的说明包含右方括号时仍取第一个意图`() {
+        val raw = """[{"intent":"back"},{"intent":"tap","target":{"by":"text","value":"确定"}}] 解释 [见备注]"""
+
+        val intent = intentParser.parseAgentIntentOrNull(raw)
+
+        assertEquals("back", intent?.intent)
+    }
+
+    @Test
+    fun `数组前的说明包含普通方括号时仍解析真正的意图数组`() {
+        val raw = "见[备注]：\n[{\"intent\":\"back\"},{\"intent\":\"home\"}]"
+
+        val intent = intentParser.parseAgentIntentOrNull(raw)
+
+        assertEquals("back", intent?.intent)
+    }
+
+    @Test
+    fun `截断的意图数组不会退而执行最后一个完整对象`() {
+        val raw = """[{"intent":"back"},{"intent":"tap","target":{"by":"text","value":"确定"}}"""
+
+        assertNull(intentParser.parseAgentIntentOrNull(raw))
+    }
+
+    @Test
+    fun `普通说明里的编号数组不会挡住后续正常对象`() {
+        val raw = "参考 [1] 的说明：\n{\"intent\":\"back\"}"
+
+        val intent = intentParser.parseAgentIntentOrNull(raw)
+
+        assertEquals("back", intent?.intent)
+    }
+
+    @Test
+    fun `数组首元素无效时不绕过数组去执行后续对象`() {
+        val raw = """[{"unknown":"missing_intent"},{"intent":"tap","target":{"by":"text","value":"确定"}}]"""
+
+        assertNull(intentParser.parseAgentIntentOrNull(raw))
+    }
+
+    @Test
+    fun `对象内的数组参数不会被误判为多意图数组`() {
+        val raw = """{"intent":"set_alarm","repeat_days":["mon","tue"],"hour":7}"""
+
+        val intent = intentParser.parseAgentIntentOrNull(raw)
+
+        assertEquals("set_alarm", intent?.intent)
+        assertEquals(listOf("mon", "tue"), intent?.repeatDays)
+    }
+
+    @Test
+    fun `无法识别的输出返回null而give_up兜底保留原因`() {
+        assertNull(intentParser.parseAgentIntentOrNull("我不确定该怎么做。", allowRepair = false))
+
+        val fallback = intentParser.parseAgentIntent("我不确定该怎么做。")
+        assertEquals("give_up", fallback.intent)
+        assertEquals("AI 输出无法解析为意图", fallback.reason)
     }
 
     // ---------- 统计口径 ----------

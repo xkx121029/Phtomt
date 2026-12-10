@@ -236,7 +236,8 @@ internal class ContextInjector(
         if (fp.isBlank()) return ""
         if (fp == store.anomalyHintFingerprint) return store.currentAnomalyEntry?.userSolution.orEmpty()
         store.anomalyHintFingerprint = fp
-        val labels = snapshot.elements.mapNotNull { it.effectiveLabel() }.take(30)
+        // 全量标签参与匹配：截到 30 个会让长页面下半段的控件永远匹配不上异常经验
+        val labels = snapshot.elements.mapNotNull { it.effectiveLabel() }
         val hit = runCatching { anomalyEngine.findSolution(fp, labels) }.getOrNull()
         store.currentAnomalyEntry = hit
         return hit?.userSolution.orEmpty()
@@ -280,7 +281,7 @@ internal class ContextInjector(
         val text = runCatching {
             DataSanitizer.sanitize(AgentPrompts.pageMemoryBlock(store.currentLang, entry, hotspots, paths))
         }.getOrDefault("")
-        store.pageMemoryHintText = text.take(400)
+        store.pageMemoryHintText = text
         return store.pageMemoryHintText
     }
 
@@ -327,6 +328,7 @@ internal class ContextInjector(
             val countNote = if (lang == PromptLang.CN) "（走过${e.count}次）" else " (used ${e.count}x)"
             "$appName：$fromTitle ${e.actionLabel} → $toTitle$countNote"
         }
-        return lines.take(6).map { it.take(80) }
+        // 不截断条数与单行长度：规划时少看一条路径，可能就多走一次弯路
+        return lines
     }
 }

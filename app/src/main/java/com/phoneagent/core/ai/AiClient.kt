@@ -186,6 +186,14 @@ class AiClient(
                         earlyAction = intents.parseAgentIntentOrNull(closed)
                     }
                 }
+                // DSML 文本工具调用不走 JSON 扫描：等 invoke 闭合后再早停，避免半截参数被执行。
+                if (earlyAction == null && intents.maybeDsml(full)) {
+                    val snap = full.toString()
+                    intents.parseClosedDsmlOrNull(snap)?.let {
+                        earlyContent = snap
+                        earlyAction = it
+                    }
+                }
                 earlyAction != null
             }
             loop@ while (true) {

@@ -20,7 +20,6 @@ data class MainTabSpec(
 object MainTabs {
     const val HOME = "home"
     const val CHAT = "chat"
-    const val CODING = "coding"
     const val AGENT = "agent"
     const val MEMORY = "memory"
     const val SETTINGS = "settings"
@@ -31,7 +30,6 @@ object MainTabs {
     /**
      * 合并形态下并入 Agent 页的 Tab：对话不再单独占位，
      * 由 Agent 页按云端判定的意图自动选择「直接作答 / 操控执行」。
-     * 编码不并入——它是独立工作台，有自己的一整套文件、环境与会话。
      */
     val mergedIntoAgent = setOf(CHAT)
 
@@ -39,8 +37,6 @@ object MainTabs {
     val all = listOf(
         MainTabSpec(HOME, "主页", AppIcons.Home),
         MainTabSpec(CHAT, "对话", AppIcons.Send),
-        // Tab 标签统一用中文：五个入口并排时中英混排会让「Coding」单独跳出来
-        MainTabSpec(CODING, "编码", AppIcons.Code),
         MainTabSpec(AGENT, "操控", AppIcons.Bolt),
         MainTabSpec(MEMORY, "记忆", AppIcons.Memory),
         MainTabSpec(SETTINGS, "设置", AppIcons.Settings),
@@ -59,7 +55,7 @@ object MainTabs {
      * 2. 钉住的 Tab（home/settings）被写成了隐藏 → 强制在场；
      * 3. 顺序串里重复的 id → 去重；
      * 4. 合并形态（[AgentSurface.UNIFIED]）→ 收掉对话 Tab，Agent 页改叫「Agent」
-     *    （它现在是操控 + 对话的统一入口，还叫「操控」会误导；编码仍是独立 Coding 页）。
+     *    （它现在是操控 + 对话的统一入口，还叫「操控」会误导）。
      *
      * @param surface 工作台形态；默认保持分开形态，调用方按设置显式传入
      */

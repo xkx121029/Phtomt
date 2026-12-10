@@ -1,14 +1,12 @@
 package com.phoneagent.ui.workbench
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,14 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.phoneagent.engine.coding.CodingAgentBridge
 import com.phoneagent.data.prefs.AppSettings
-import org.koin.compose.koinInject
-import com.phoneagent.data.prefs.WorkbenchView
 import com.phoneagent.ui.MainViewModel
 import com.phoneagent.ui.agent.AgentChrome
 import com.phoneagent.ui.agent.AgentScreen
-import com.phoneagent.ui.coding.CodingScreen
 import com.phoneagent.ui.components.LocalNavClearance
 import com.phoneagent.ui.icons.AppIcons
 import com.phoneagent.ui.settings.SettingsPage
@@ -67,7 +61,6 @@ import com.phoneagent.ui.theme.AppStyle
 import com.phoneagent.ui.theme.AppTheme
 import com.phoneagent.ui.theme.DurationFast
 import com.phoneagent.ui.theme.EaseOut
-import com.phoneagent.ui.theme.ScreenTransitions
 import com.phoneagent.ui.theme.UiStyle
 import com.phoneagent.ui.theme.appBorderStroke
 import com.phoneagent.ui.theme.appElevation
@@ -85,9 +78,8 @@ import com.phoneagent.ui.theme.motionSettings
  * - 经典：页眉玻璃板浮在滚动内容上，卡片一层层往下排；
  * - 工作台：顶栏是实心横条 + 发丝线，不浮起、不投影，正文是唯一主角。
  *
- * Agent / Coding 两种视图共用这一个壳，切换状态落在 [AppSettings.Settings.workbenchView]，
- * 下次进入保持上次所在视图。两种视图不是换个标题：Agent 视图回答"任务在做什么"，
- * Coding 视图回答"代码改到哪一步"，正文分别复用既有的 AgentScreen 与 CodingScreen。
+ * Agent 视图是工作台的唯一正文，切换状态落在 [AppSettings.Settings.workbenchView]。
+ * Agent 视图回答"任务在做什么"，正文复用既有的 AgentScreen。
  */
 @Composable
 // 参数已按职责分组，合并成参数对象会牵动较多调用方，此处按规则豁免
@@ -101,8 +93,6 @@ fun WorkbenchScreen(
     onOpenDocFullscreen: () -> Unit = {},
     /** 配置面板里的深链：翻到设置页对应分类 */
     onOpenSettingsPage: (SettingsPage) -> Unit = {},
-    /** Coding 视图里 AI 回返正文的全屏阅读 */
-    onOpenMarkdownFullscreen: (String) -> Unit = {},
     /** 任务抽屉开合：抽屉盖住整页，外层据此让悬浮导航栏让位 */
     onDrawerOpenChange: (Boolean) -> Unit = {},
 ) {
@@ -111,8 +101,6 @@ fun WorkbenchScreen(
     val summary by conversationSummary.text.collectAsStateWithLifecycle()
     val agentState by vm.agentState.collectAsStateWithLifecycle()
     val agentTurns by vm.chatTurns.collectAsStateWithLifecycle()
-    val codingUi by koinInject<CodingAgentBridge>().uiSession.conversation.collectAsStateWithLifecycle()
-    val view = WorkbenchView.normalize(settings.workbenchView)
     val agentBusy = agentState.isRunning || agentTurns.lastOrNull()?.answer?.isBlank() == true
     val agentTranscript = buildList {
         if (agentState.task.isNotBlank()) add("用户：" + agentState.task)
@@ -122,21 +110,13 @@ fun WorkbenchScreen(
             if (turn.answer.isNotBlank()) add("助手：" + turn.answer)
         }
     }.joinToString("\n").takeLast(7000)
-    val codingTranscript = codingUi.messages.map { (if (it.role == "user") "用户：" else "助手：") + it.text }
-        .joinToString("\n").takeLast(7000)
     LaunchedEffect(agentBusy, agentTranscript) {
         if (!agentBusy && agentTranscript.isNotBlank()) {
             conversationSummary.submit(agentTranscript, agentTurns.lastOrNull()?.question ?: agentState.task)
         }
     }
-    LaunchedEffect(view, codingUi.busy, codingTranscript) {
-        if (view == WorkbenchView.CODING && !codingUi.busy && codingTranscript.isNotBlank()) {
-            conversationSummary.submit(codingTranscript, codingUi.messages.lastOrNull { it.role == "user" }?.text ?: "继续 Coding 对话")
-        }
-    }
-    LaunchedEffect(view) {
-        if (view == WorkbenchView.AGENT && agentTranscript.isBlank() ||
-            view == WorkbenchView.CODING && codingTranscript.isBlank()) conversationSummary.reset()
+    LaunchedEffect(agentTranscript) {
+        if (agentTranscript.isBlank()) conversationSummary.reset()
     }
 
     var configOpen by rememberSaveable { mutableStateOf(false) }
@@ -147,29 +127,17 @@ fun WorkbenchScreen(
     BackHandler(enabled = drawerOpen) { drawerOpen = false }
 
     val motion = motionSettings()
-    val switchMs = motion.scaledDuration(ScreenTransitions.Duration)
-
-    fun selectView(next: String) {
-        if (view != next) vm.saveSettings(settings.copy(workbenchView = next))
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // 顶栏只有两枚图标：左边开任务抽屉，右边是溢出菜单。
-            // 视图切换、配置面板、记忆都收进溢出菜单——Eta 的首页顶栏就是这样
+            // 配置面板与记忆都收进溢出菜单——Eta 的首页顶栏就是这样
             // 把"身份"和"功能入口"压到最小，正文才是唯一主角。
             WorkbenchTopBar(
-                view = view,
                 summary = summary,
                 menuOpen = menuOpen,
                 onMenuOpenChange = { menuOpen = it },
                 onOpenDrawer = { drawerOpen = true },
-                onSelectView = {
-                    menuOpen = false
-                    selectView(
-                        if (view == WorkbenchView.CODING) WorkbenchView.AGENT else WorkbenchView.CODING,
-                    )
-                },
                 onOpenConfig = {
                     menuOpen = false
                     configOpen = true
@@ -180,48 +148,21 @@ fun WorkbenchScreen(
                 },
             )
 
-            AnimatedContent(
-                targetState = view,
-                transitionSpec = {
-                    val enter = fadeIn(tween(switchMs, easing = EaseOut)) +
-                        slideInVertically(tween(switchMs, easing = EaseOut)) { full -> full / 12 }
-                    val exit = fadeOut(tween(switchMs, easing = EaseOut))
-                    if (motion.reduceMotion) {
-                        fadeIn(tween(switchMs, easing = EaseOut)) togetherWith exit
-                    } else {
-                        enter togetherWith exit
-                    }
-                },
-                label = "workbench-view",
+            AgentScreen(
+                vm = vm,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-            ) { current ->
-                if (current == WorkbenchView.CODING) {
-                    CodingScreen(
-                        vm = vm,
-                        modifier = Modifier.fillMaxSize(),
-                        onOpenMarkdownFullscreen = onOpenMarkdownFullscreen,
-                        // 顶栏已由壳层画，Coding 页不再重复一条自己的页眉
-                        showHeader = false,
-                    )
-                } else {
-                    // Agent 视图接上现有实现，不另造一份：任务流、审批卡、输入区都在原页里
-                    AgentScreen(
-                        vm = vm,
-                        modifier = Modifier.fillMaxSize(),
-                        onOpenMemory = onOpenMemory,
-                        onOpenDocFullscreen = onOpenDocFullscreen,
-                        onOpenSettings = { onOpenSettingsPage(SettingsPage.QUICK_START) },
-                        onDrawerOpenChange = {
-                            drawerOpen = it
-                            onDrawerOpenChange(it)
-                        },
-                        chrome = AgentChrome.SHELL,
-                        drawerOpenState = drawerOpen,
-                    )
-                }
-            }
+                onOpenMemory = onOpenMemory,
+                onOpenDocFullscreen = onOpenDocFullscreen,
+                onOpenSettings = { onOpenSettingsPage(SettingsPage.QUICK_START) },
+                onDrawerOpenChange = {
+                    drawerOpen = it
+                    onDrawerOpenChange(it)
+                },
+                chrome = AgentChrome.SHELL,
+                drawerOpenState = drawerOpen,
+            )
         }
 
         // 配置面板：嵌入式，自下而上进出；关闭方式为点面板外或返回手势
@@ -262,20 +203,17 @@ fun WorkbenchScreen(
 /**
  * 顶栏：左边开任务抽屉，右边溢出菜单。不画标题、不叠玻璃板、不加分割线。
  *
- * 视图切换、工作台配置、记忆都收进溢出菜单——顶栏只留"两个入口"，
- * 其余功能不跟正文抢位置。Coding 视图没有任务抽屉，汉堡位留空占位，
- * 两枚图标仍分别贴住左右边。
+ * 工作台配置与记忆都收进溢出菜单——顶栏只留"两个入口"，
+ * 其余功能不跟正文抢位置。
  */
 @Composable
 // 参数已按职责分组，合并成参数对象会牵动较多调用方，此处按规则豁免
 @Suppress("LongParameterList")
 private fun WorkbenchTopBar(
-    view: String,
     summary: String,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
     onOpenDrawer: () -> Unit,
-    onSelectView: () -> Unit,
     onOpenConfig: () -> Unit,
     onOpenMemory: () -> Unit,
 ) {
@@ -286,15 +224,11 @@ private fun WorkbenchTopBar(
             .padding(horizontal = AppSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (view == WorkbenchView.CODING) {
-            Spacer(Modifier.width(AppSize.TouchTarget))
-        } else {
-            TopBarAction(
-                icon = AppIcons.Menu,
-                contentDescription = "任务列表",
-                onClick = onOpenDrawer,
-            )
-        }
+        TopBarAction(
+            icon = AppIcons.Menu,
+            contentDescription = "任务列表",
+            onClick = onOpenDrawer,
+        )
         Text(
             text = summary,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
@@ -312,14 +246,6 @@ private fun WorkbenchTopBar(
                 expanded = menuOpen,
                 onDismissRequest = { onMenuOpenChange(false) },
             ) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            if (view == WorkbenchView.CODING) "切换到 Agent" else "切换到 Coding 工作台",
-                        )
-                    },
-                    onClick = onSelectView,
-                )
                 DropdownMenuItem(text = { Text("工作台配置") }, onClick = onOpenConfig)
                 DropdownMenuItem(text = { Text("记忆") }, onClick = onOpenMemory)
             }
@@ -435,18 +361,6 @@ private fun WorkbenchConfigPanel(
                 LinkRow("主题 / 效果 / 选项卡", "外观与导航", onClick = { onOpenSettingsPage(SettingsPage.APPEARANCE) })
             }
 
-            ConfigGroup("工作台") {
-                ChoiceRow(
-                    label = "默认视图",
-                    options = listOf(
-                        WorkbenchView.AGENT to "Agent",
-                        WorkbenchView.CODING to "Coding",
-                    ),
-                    selected = WorkbenchView.normalize(settings.workbenchView),
-                    onSelect = { id -> onSave(settings.copy(workbenchView = id)) },
-                )
-            }
-
             ConfigGroup("模型与执行") {
                 LinkRow(
                     label = "模型与接入",
@@ -457,24 +371,6 @@ private fun WorkbenchConfigPanel(
                     label = "权限与能力",
                     value = "无障碍 / 悬浮窗 / 截屏",
                     onClick = { onOpenSettingsPage(SettingsPage.PERMISSIONS) },
-                )
-            }
-
-            ConfigGroup("Coding") {
-                LinkRow(
-                    label = "Coding 环境",
-                    value = "运行时 / 构建环境",
-                    onClick = { onOpenSettingsPage(SettingsPage.CODING_ENV) },
-                )
-                ChoiceRow(
-                    label = "审批档位",
-                    options = listOf(
-                        "ask" to "每次询问",
-                        "risky" to "仅风险",
-                        "bypass" to "全部放行",
-                    ),
-                    selected = settings.codingApprovalMode,
-                    onSelect = { mode -> onSave(settings.copy(codingApprovalMode = mode)) },
                 )
             }
 

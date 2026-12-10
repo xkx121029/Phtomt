@@ -11,7 +11,7 @@ package com.phoneagent.data.prefs
  */
 object TabPrefsCodec {
     /** 落库缺省串（DataStore 无记录时用），与 MainTabs.all 的默认顺序一致 */
-    const val DEFAULT = "home;chat;coding;agent;memory;settings"
+    const val DEFAULT = "home;chat;agent;memory;settings"
 
     /** Tab id 列表 → 分号串（AppSettings.update 落库） */
     fun encode(ids: List<String>): String = ids.joinToString(";")

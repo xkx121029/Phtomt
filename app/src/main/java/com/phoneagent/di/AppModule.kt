@@ -78,43 +78,6 @@ private val appModule = module {
     // 自动更新：查询官网版本、下载安装包，优先走 shell 静默装（经 Provider 的内置 Shizuku）
     single { UpdateManager(androidContext(), get<ShizukuManager>()) }
 
-    // 编码运行时管理器：Node 宿主随主 APK 内置（app/src/main/jniLibs），只做就绪探测
-    // 对外按 CodingRuntime 接口注入，编码页仍可直接取具体类渲染自己的运行时段
-    single { com.phoneagent.coding.CodingRuntimeManager(androidContext()) } bind
-        com.phoneagent.coding.api.CodingRuntime::class
-
-    // 编码环境组件（com.phoneagent.env）门户：安装引导、AIDL 绑定、一键安装与构建的进度聚合
-    // 对外按 CodingEnvPortal 接口注入：设置页只依赖接口，不依赖具体门户类
-    single { com.phoneagent.coding.env.CodingEnvClient(androidContext()) } bind
-        com.phoneagent.coding.api.CodingEnvPortal::class
-
-    // 编码会话工厂：引擎连接 / 编码页连接 / 每装机共享密钥都由切片内部造，
-    // 宿主侧只认 CodingSessions 端口；「谁 new 连接、密钥存在哪」这套装配留在这里。
-    single<com.phoneagent.coding.api.CodingSessions> {
-        val settings = get<AppSettings>()
-        val tokenProvider = com.phoneagent.coding.device.HostBridgeTokenProvider(
-            object : com.phoneagent.coding.device.HostBridgeTokenStore {
-                override suspend fun read(): String = settings.readHostBridgeToken()
-
-                override suspend fun write(token: String) {
-                    settings.writeHostBridgeToken(token)
-                }
-            },
-        )
-        com.phoneagent.coding.agent.AgentClientSessions(
-            context = androidContext(),
-            // 环境编排器按需创建：宿主没接环境组件时 env_* 明确报「未接入」
-            envBootstrapProvider = {
-                com.phoneagent.coding.env.CodingEnvBootstrap(androidContext(), get())
-            },
-            tokenProvider = tokenProvider,
-        )
-    }
-
-    // 编码 agent 委托桥（Superagent 融合 Phase 4）：引擎路由与 Phase 5 编码页共享同一实例
-    // 第四个参数是切片会话工厂：两类连接与宿主桥密钥都由它提供
-    single { com.phoneagent.engine.coding.CodingAgentBridge(androidContext(), get(), get(), get()) }
-
     viewModel {
         // 全部用具名参数：13 个 get() 的位置参数一旦有人调整构造顺序就会静默错配。
         // 引擎走 provider 惰性求值（见 MainViewModel 的 engine 注释）：这里不构造它，

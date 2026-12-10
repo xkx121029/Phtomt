@@ -39,6 +39,21 @@ private val Context.agentStore: DataStore<Preferences> by preferencesDataStore(
 )
 
 /**
+ * 工作台形态（[AppSettings.Settings.agentSurface] 的取值）。
+ *
+ * unified：操控与对话合成为一个 Agent 页——两者收成一个入口，
+ *          提交后由云端判定意图，自动选择「直接作答 / 操控执行」；编码仍是独立 Coding 页；
+ * split：  三种能力各占一个页面（操控 / 对话 / 编码 Tab 并列）。
+ */
+object AgentSurface {
+    const val UNIFIED = "unified"
+    const val SPLIT = "split"
+
+    /** 脏数据归一：只认这两个值，其余按合并形态 */
+    fun normalize(raw: String?): String = if (raw == SPLIT) SPLIT else UNIFIED
+}
+
+/**
  * 应用设置：AI API 配置与 Agent 运行参数。
  * 使用 DataStore 持久化，配置后无需重新编译即可切换任意 OpenAI 兼容 API。
  */
@@ -273,9 +288,9 @@ class AppSettings(private val context: Context) {
          * 底部 Tab 顺序（Tab id 分号分隔，见 [com.phoneagent.ui.MainTabs]，Superagent 融合 Phase 5）。
          * 与 chainOrder 同构：存分号串避免 List 直落库；脏 id 由 UI 层合成可见列表时兜底滤掉。
          */
-        val tabOrder: List<String> = listOf("home", "chat", "coding", "agent", "memory", "settings"),
+        val tabOrder: List<String> = listOf("home", "chat", "agent", "memory", "settings"),
         /** 底部 Tab 可见性（可见 Tab 的 id 列表；home 与 settings 不可隐藏，UI 层保证） */
-        val tabVisible: List<String> = listOf("home", "chat", "coding", "agent", "memory", "settings"),
+        val tabVisible: List<String> = listOf("home", "chat", "agent", "memory", "settings"),
         /**
          * 工作台形态：unified = 操控与对话合为一个 Agent 页（对话 Tab 收起，
          * 由云端判定用户意图后选择作答或操控，编码仍在 Coding 页）；split = 三个独立页面并列。

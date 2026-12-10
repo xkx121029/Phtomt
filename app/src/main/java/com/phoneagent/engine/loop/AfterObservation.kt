@@ -18,7 +18,7 @@ import com.phoneagent.engine.runtime.ObservationPolicy
  * 这一步恰好可以顺手读一次元素树，把「动作前 → 动作后」的变化写进动作结果。
  * 下一步观察只要拿到这份快照，就能省掉一次读屏 + 一次截图 + 一次完整标注；
  * 元素树直接复用（读屏成本已经付过，不做删减，避免把第 31 个控件裁掉后 AI 找不到目标），
- * 面向模型的差异文本才裁剪到 20~30 节点。
+ * 面向模型的差异文本同样不做节点/条数截断：被裁掉的往往正是模型需要的那处变化。
  *
  * 不能复用的场景（稀疏页 / 元素树为空 / 加载中 / 强制视觉 / 快照过期）由
  * [AfterObservationPolicy.isReusable] 统一判定，命中时下一步照旧走完整观察，
@@ -27,7 +27,7 @@ import com.phoneagent.engine.runtime.ObservationPolicy
  * @property snapshot 动作后整棵元素树（未截图，`hasScreenshot=false`）
  * @property actionType 触发的动作类型
  * @property step 动作发生在第几步
- * @property diffText 面向模型的「前后差异」摘要（已脱敏、已限长）
+ * @property diffText 面向模型的「前后差异」摘要（已脱敏，不截断）
  * @property capturedAtMs 抓取时刻，用于过期判定
  */
 internal data class AfterObservation(
@@ -49,15 +49,6 @@ internal enum class AfterRejectReason(val label: String) {
 
 /** 「动作即观察」的判定与差异摘要（纯函数，可单测） */
 internal object AfterObservationPolicy {
-
-    /** 差异摘要里每侧最多展示的元素数：20~30 节点区间的取值 */
-    const val MAX_DIFF_NODES = 24
-
-    /** 差异摘要里每侧最多列出的标签数 */
-    const val MAX_DIFF_LABELS = 8
-
-    /** 差异摘要的总长度上限，防止长列表页把上下文撑爆 */
-    const val MAX_DIFF_TEXT = 900
 
     /** 快照有效期：动作后到下一步观察之间的正常间隔只有几十毫秒，超过 2.5s 视为用户暂停过 */
     const val MAX_AGE_MS = 2_500L
@@ -131,7 +122,7 @@ internal object AfterObservationPolicy {
         capturedAtMs = capturedAtMs,
     )
 
-    /** 生成「动作前 → 动作后」差异摘要（已脱敏、已限长） */
+    /** 生成「动作前 → 动作后」差异摘要（已脱敏，不做节点数与长度截断） */
     fun buildDiff(before: ScreenSnapshot, after: ScreenSnapshot): String {
         val (added, removed) = diffElements(before.elements, after.elements)
         val pkgChanged = before.packageName != null && after.packageName != null &&
@@ -155,8 +146,7 @@ internal object AfterObservationPolicy {
         }
         // 整页上下文口径：任一快照里有密码框，就把差异文本里的独立 4~8 位数字按验证码掩码。
         // 差异文本里只会出现标签，本页的「验证码」引导词往往在别的控件上，逐串 sanitize 抓不到。
-        val sanitized = DataSanitizer.sanitizePage(text, before.hasPasswordField || after.hasPasswordField)
-        return if (sanitized.length > MAX_DIFF_TEXT) sanitized.take(MAX_DIFF_TEXT) + "…" else sanitized
+        return DataSanitizer.sanitizePage(text, before.hasPasswordField || after.hasPasswordField)
     }
 
     /** 以「语义签名」做多重集差集，避免同名控件只看次数不看增减 */
@@ -178,7 +168,7 @@ internal object AfterObservationPolicy {
                 if (delta > 0) addAll(list.take(delta))
             }
         }
-        return added.take(MAX_DIFF_NODES) to removed.take(MAX_DIFF_NODES)
+        return added to removed
     }
 
     private fun signature(e: UiElement): String = buildString {
@@ -204,8 +194,7 @@ internal object AfterObservationPolicy {
                 label ?: e.type.takeIf(String::isNotBlank)
             }
         if (named.isEmpty()) return "（无文字控件）"
-        val shown = named.take(MAX_DIFF_LABELS).joinToString("、")
-        return if (named.size > MAX_DIFF_LABELS) "$shown 等 ${named.size} 个" else shown
+        return named.joinToString("、")
     }
 }
 

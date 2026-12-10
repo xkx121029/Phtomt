@@ -218,6 +218,32 @@ object WatchdogConfig {
     }
 
     /**
+     * 从启用列表摘除本组件（保留其它应用的辅助服务）。
+     *
+     * 与 [addComponentToA11yList] 相反，**只用于紧急释放路径**（主程序已卸载 /
+     * 服务组件连续崩溃）：正常巡检绝不摘除，避免与 ROM 无障碍防护形成拉锯。
+     * 返回是否实际写入；无 WRITE_SECURE_SETTINGS 时返回 false，由调用方走 Shizuku 兜底。
+     */
+    fun removeFromA11yList(context: Context): Boolean {
+        if (!canRepairA11y(context)) return false
+        val resolver = context.contentResolver
+        val current = Settings.Secure.getString(
+            resolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        val pkg = context.packageName
+        val without = current.split(':')
+            .filter { it.isNotBlank() && !entryMatches(it, pkg, A11Y_CLASS) }
+            .joinToString(":")
+        if (without == current) return true
+        return Settings.Secure.putString(
+            resolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            without,
+        )
+    }
+
+    /**
      * 状态快照 JSON（契约见 IDeviceProvider.watchdogStatus 注释）。
      * running 由 WatchdogService 存活的 static 标志提供，binder 侧只读不启动服务。
      */

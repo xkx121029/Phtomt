@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  事件订阅只保留 typeWindowStateChanged，不要加回 typeWindowContentChanged /
+  typeViewScrolled / typeViewFocused：
+  本服务的 onAccessibilityEvent 是 no-op（读屏与执行全部按需调用），订阅内容变化类
+  事件只会让 system_server 为每次内容变化构建无障碍节点树并跨进程投递。大屏平板上
+  这类事件极密集，会把无障碍管线打满，实测表现为「开启无障碍后整机卡死、设置页打不开」。
+  按需抓取（rootInActiveWindow / getWindows / takeScreenshot）不依赖这些事件。
+-->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged|typeViewScrolled|typeViewFocused"
+    android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
     android:canPerformGestures="true"

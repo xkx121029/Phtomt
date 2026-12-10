@@ -114,9 +114,9 @@ object AgentPrompts {
     @Suppress("MaxLineLength")
     private fun availabilityHeader(lang: PromptLang): String =
         if (lang == PromptLang.CN) {
-            "# 本机可用性（按当前设备实测）\n以下结论来自端侧实测快照；标为不可用的能力这次一律不要调用，直接按说明换路线或告知用户。"
+            "# 本机可用性（按当前设备实测）\n以下结论来自端侧实测快照；标记为不可用的能力本轮禁止调用，应按说明更换路径或告知用户。"
         } else {
-            "# Device availability (measured on this device)\nThese conclusions come from a runtime snapshot. Do NOT call anything marked unavailable — take another route or tell the user."
+            "# Device availability (measured on this device)\nThese conclusions come from a runtime snapshot. Anything marked unavailable MUST NOT be called this run — take another route or tell the user."
         }
 
     // 此处是面向模型/用户的中文长文案或命令模板，硬折行会切断语义，故按规则豁免行长限制
@@ -124,17 +124,17 @@ object AgentPrompts {
     private fun availabilityText(lang: PromptLang, hasVision: Boolean, shizukuAvailable: Boolean): String =
         if (lang == PromptLang.CN) {
             listOf(
-                if (hasVision) "- 视觉：本轮带截图，可以看图（see 会拿到图像）"
-                else "- 视觉：本轮没有截图 → 不要靠「看图」判断页面，改用 read 文本 / a11y 元素树 / device_info",
-                if (shizukuAvailable) "- 系统直连：注入通道可用 → shell、terminal_op、app_manage、personal_read、a11y 端点均可调用"
-                else "- 系统直连：注入通道不可用（内置 Shizuku 未就绪）→ 不要调用 terminal_op、app_manage、personal_read、intent=shell；需要这些能力时用 say 让用户先开 Shizuku（无线调试会话只用于把内置 Shizuku 拉起来，它自己不能执行命令）",
+                if (hasVision) "- 视觉：本轮附带截图，可依据截图判断（see 会返回图像）"
+                else "- 视觉：本轮无截图 → 禁止依据画面判断页面，应改用 read 文本 / a11y 元素树 / device_info",
+                if (shizukuAvailable) "- 系统直连：注入通道可用 → shell、terminal_op、app_manage、personal_read 与 a11y 端点均可调用"
+                else "- 系统直连：注入通道不可用（内置 Shizuku 未就绪）→ 禁止调用 terminal_op、app_manage、personal_read 与 intent=shell；需要这些能力时使用 say 请用户先启用 Shizuku（无线调试会话仅用于启动内置 Shizuku，其本身不能执行命令）",
             ).joinToString("\n")
         } else {
             listOf(
-                if (hasVision) "- Vision: a screenshot is attached this run — you can look at it (see returns the image)"
+                if (hasVision) "- Vision: a screenshot is attached this run — judge from it (see returns the image)"
                 else "- Vision: no screenshot this run → do NOT judge the page visually; use read text / the a11y tree / device_info",
                 if (shizukuAvailable) "- Device direct: injection channel available → shell, terminal_op, app_manage, personal_read and a11y endpoints are all callable"
-                else "- Device direct: injection channel UNAVAILABLE (no Shizuku, no wireless ADB) → do NOT call terminal_op, app_manage, personal_read or intent=shell; ask the user to enable Shizuku with say",
+                else "- Device direct: injection channel UNAVAILABLE (built-in Shizuku not ready) → do NOT call terminal_op, app_manage, personal_read or intent=shell; use say to ask the user to enable Shizuku (a wireless-debugging session only starts the built-in Shizuku and cannot run commands itself)",
             ).joinToString("\n")
         }
 
@@ -222,23 +222,23 @@ object AgentPrompts {
 
     /** 铁律 2：默认禁止输出命令/坐标；只有自由档才放开"自写命令 + 直调端点"，其余约束不变 */
     private fun ironRule2CN(mode: ActionMode): String = if (mode == ActionMode.FREE) {
-        "字段名只能是 intent（禁止 type/action）；禁止输出像素坐标——定位与算坐标仍由端侧本地完成。" +
-            "当前模式额外允许 intent=shell（自写命令，写在 command 里）与 intent=a11y（直调无障碍端点），" +
-            "但这两类只是兜底：能用意图表表达的一律用意图表，且不得输出无障碍实现细节（如 performAction、节点对象）。"
+        "字段名只能为 intent（禁止 type/action）；禁止输出像素坐标，定位与坐标计算仍由端侧完成。" +
+            "当前模式额外允许 intent=shell（自写命令，写入 command）与 intent=a11y（直调无障碍端点）；" +
+            "两类均为兜底手段：意图表可表达的一律使用意图表，且禁止输出无障碍实现细节（如 performAction、节点对象）。"
     } else {
-        "字段名只能是 intent（禁止 type/action）；禁止输出 shell 命令、无障碍指令、像素坐标——" +
-            "\"怎么做\"（选通道、定位、算坐标、转命令）全由端侧本地完成，你永远看不到也不需要知道命令长什么样。"
+        "字段名只能为 intent（禁止 type/action）；禁止输出 shell 命令、无障碍指令与像素坐标；" +
+            "「怎么做」（选择通道、定位、计算坐标、转换命令）全部由端侧本地完成，你无需看到，也无需知道命令的具体形态。"
     }
 
     // 此处是面向模型/用户的中文长文案或命令模板，硬折行会切断语义，故按规则豁免行长限制
     @Suppress("MaxLineLength")
     private fun ironRule2EN(mode: ActionMode): String = if (mode == ActionMode.FREE) {
         "The field name MUST be \"intent\" (NOT type/action); NEVER output pixel coordinates — locating and coordinate computing stay on-device. " +
-            "The current mode additionally allows intent=shell (self-written command in `command`) and intent=a11y (direct accessibility endpoint call), " +
-            "but both are fallbacks: use the intent tables whenever they can express it, and never emit accessibility implementation details (performAction, node objects)."
+            "The current mode additionally allows intent=shell (a self-written command in `command`) and intent=a11y (a direct accessibility-endpoint call); " +
+            "both are fallbacks: use the intent tables whenever they can express it, and never emit accessibility implementation details (performAction, node objects)."
     } else {
-        "The field name MUST be \"intent\" (NOT type/action); NEVER output shell commands, accessibility instructions, or pixel coordinates — " +
-            "\"how\" (channel, locating, coordinates, command translation) happens locally on-device; you never see or need to know the command."
+        "The field name MUST be \"intent\" (NOT type/action); NEVER output shell commands, accessibility instructions or pixel coordinates; " +
+            "\"how\" (channel selection, locating, coordinate computing, command translation) is done locally on-device — you never see it and never need to know the command form."
     }
 
     /**
@@ -320,22 +320,22 @@ object AgentPrompts {
         if (docs.isEmpty()) {
             return if (cn) {
                 "\n\n# 方法文档（动手前查阅结果）\n" +
-                    "没有对应方法：没有检索到与本任务对应的方法文档。请按常规判断继续执行，不要因此停住，也不要反复查询。"
+                    "没有对应方法：未检索到与本任务对应的方法文档。应按常规判断继续执行，不得因此停止，也不得反复查询。"
             } else {
                 "\n\n# Method docs (looked up before acting)\n" +
-                    "No method doc matches this task. Proceed with normal judgement — do not stop and do not keep looking it up."
+                    "No method: no method doc matches this task. Proceed with normal judgement — do not stop and do not look it up repeatedly."
             }
         }
         val text = buildString {
             append(if (cn) "\n\n# 方法文档（动手前查阅结果）" else "\n\n# Method docs (looked up before acting)")
             append(
                 if (cn) {
-                    "\n以下是「这件事怎么做成」的判断依据：先核对前提，按成功判断点确认结果，注意易错点，收尾按校验项核对。" +
-                        "它不是「点哪里」的录像——页面与文档冲突时以当前页面为准，actions 只作参考，不要照抄。"
+                    "\n下列内容为「该事项如何完成」的判断依据：先核对前提，按成功判断点确认结果，注意易错点，收尾按校验项核对。" +
+                        "它不是「点哪里」的操作录像：页面与文档冲突时以当前页面为准，actions 仅作参考，禁止照抄。"
                 } else {
-                    "\nThese are the judgement criteria for getting this done: check the preconditions first, verify with the success checks, " +
-                        "watch the pitfalls, and confirm with the wrap-up checks. This is NOT a tap-by-tap recording — when the page disagrees, trust the page. " +
-                        "actions are reference only; do not copy them blindly."
+                    "\nThe following are the judgement criteria for getting this done: check the preconditions first, verify with the success checks, " +
+                        "watch the pitfalls, and confirm with the wrap-up checks. This is NOT a tap-by-tap recording — when the page disagrees, the page wins. " +
+                        "actions are reference only; never copy them."
                 },
             )
             docs.forEach { doc ->
@@ -415,9 +415,9 @@ object AgentPrompts {
 
     /** 整个任务都没检索到方法文档时的一句话（只在第一步注入一次，避免每步重复） */
     fun methodDocNoMatchBlock(lang: PromptLang): String = if (lang == PromptLang.CN) {
-        "\n\n# 方法文档\n没有检索到与本任务对应的方法文档。按常规探索执行：先看清当前页面，再决定下一步；不要因此停下，也不要反复查询。"
+        "\n\n# 方法文档\n未检索到与本任务对应的方法文档。按常规方式执行：先读取当前页面，再确定下一步；不得因此停止，也不得反复查询。"
     } else {
-        "\n\n# Method docs\nNo method doc matches this task. Proceed with normal exploration: read the page first, then decide the next step. Do not stop, and do not keep looking it up."
+        "\n\n# Method docs\nNo method doc matches this task. Proceed normally: read the current page first, then decide the next step. Do not stop and do not look it up repeatedly."
     }
 
     /** 块级预算：超出就截尾并标注省略，避免把提示词堆成几 KB */
@@ -446,7 +446,7 @@ object AgentPrompts {
             val net = env.network.ifBlank { "未知" }
             val bat = env.battery.ifBlank { "未知" }
             append("\n- 网络：$net；电量：$bat")
-            append("\n- 已安装应用：${env.installedCount} 个（清单太长不随上下文下发；要哪个应用就用 device_query kind=apps 配合 filter，如 filter=\"微信\"，查询结果以「上一步结果」文本回传）")
+            append("\n- 已安装应用：${env.installedCount} 个（清单体积过大，不随上下文下发；需要某个应用时使用 device_query kind=apps 配合 filter，如 filter=\"微信\"，结果以「上一步结果」文本返回）")
         }
         PromptLang.EN -> buildString {
             append("\n\n# Environment (collected on-device, live)")
@@ -455,7 +455,7 @@ object AgentPrompts {
             val net = env.network.ifBlank { "unknown" }
             val bat = env.battery.ifBlank { "unknown" }
             append("\n- Network: $net; battery: $bat")
-            append("\n- Installed apps: ${env.installedCount} (the list is too long to ship in the context; query the one you need with device_query kind=apps + filter, e.g. filter=\"WeChat\" — the result comes back as text in the last step result)")
+            append("\n- Installed apps: ${env.installedCount} (the list is too large to ship in the context; query the one you need with device_query kind=apps + filter, e.g. filter=\"WeChat\" — the result returns as text in the \"Last step result\")")
         }
     }
 
@@ -480,13 +480,13 @@ object AgentPrompts {
                     sb.append("\n- $head：${p.goal.take(120)} —— ${p.statusLabel}")
                     if (p.conclusion.isNotBlank()) sb.append("；结论：${p.conclusion.take(120)}")
                 }
-                sb.append("\n- 「上一轮」指最近一轮。「已完成」的意思只有一个：**那一轮的步骤不用再走一遍**（已经下过单就不要再下一遍）。")
+                sb.append("\n- 「上一轮」指最近一轮。「已完成」的唯一含义是：**那一轮的步骤无需重复执行**（已下单则不得再次下单）。")
                 if (followUp) {
-                    sb.append("\n⚠️ 本轮输入含指代词（再/接着/刚才/这个/还有等），判定为对「上一轮」那件事的追问：")
-                    sb.append("目标就是那一轮那件事：在它已经做出来的结果上接着改（例如「再辣一点」＝把上一轮那一单改成加辣，而不是重新下单一遍），不是把整件事从头重做。")
-                    sb.append("「已经做出来的结果」包括那一轮的结论和它留在屏幕上的状态——屏幕此刻长什么样，看随附的「当前页面」即可（若本条消息同时附了截图，也一并参考）。")
+                    sb.append("\n⚠️ 本轮输入包含指代词（再 / 接着 / 刚才 / 这个 / 还有等），判定为对「上一轮」事项的追问：")
+                    sb.append("目标即该轮事项，应在其已产生的结果上继续修改（例如「再辣一点」表示将上一轮订单改为加辣，不重新下单），不得将整件事从头重做。")
+                    sb.append("「已产生的结果」包含该轮结论与其留在屏幕上的状态；屏幕当前状态见随附的「当前页面」（本条消息附带截图时一并参考）。")
                 } else {
-                    sb.append("\n本轮是新一轮输入：与上面的往来有关就接着它的结果继续，无关就当作独立任务。")
+                    sb.append("\n本轮为新输入：与上述往来相关时承接其结果继续，无关时作为独立任务处理。")
                 }
             }
             PromptLang.EN -> {
@@ -496,13 +496,13 @@ object AgentPrompts {
                     sb.append("\n- $head: ${p.goal.take(120)} — ${statusLabelEn(p.statusLabel)}")
                     if (p.conclusion.isNotBlank()) sb.append("; outcome: ${p.conclusion.take(120)}")
                 }
-                sb.append("\n- \"Previous turn\" means the most recent one. A status of \"done\" means exactly one thing: **that turn's steps do not need to be walked again** (an order already placed must not be placed twice).")
+                sb.append("\n- \"Previous turn\" means the most recent one. \"Done\" has exactly one meaning: **that turn's steps must not be repeated** (an order already placed must not be placed again).")
                 if (followUp) {
-                    sb.append("\n⚠️ This input references that earlier thing (again / still / that one / also…), so treat it as a follow-up on it:")
-                    sb.append(" the target is that same thing — keep adjusting what it already produced (e.g. \"make it spicier\" = adjust that order, not place a new one), do NOT redo the whole thing from scratch.")
-                    sb.append(" \"What it already produced\" covers that turn's outcome plus the state it left on screen; the screen as it is right now is what the attached \"current page\" block shows (and the screenshot too, when this message carries one).")
+                    sb.append("\n⚠️ This input contains a referring expression (again / still / just now / this one / also…), so it is a follow-up on the \"Previous turn\":")
+                    sb.append(" the target is that same matter — keep modifying what it already produced (e.g. \"make it spicier\" adjusts that order rather than placing a new one); never redo the whole thing from scratch.")
+                    sb.append(" \"What it already produced\" covers that turn's outcome plus the state it left on screen; the screen's current state is in the attached \"Current Page\" (and the screenshot too, when this message carries one).")
                 } else {
-                    sb.append("\nThis is a new input: if it relates to the above, continue on top of its result; otherwise treat it as an independent task.")
+                    sb.append("\nThis is a new input: when it relates to the above, continue on top of its result; otherwise treat it as an independent task.")
                 }
             }
         }
@@ -604,31 +604,32 @@ object AgentPrompts {
         @Suppress("MaxLineLength")
         val sb = StringBuilder()
         if (lang == PromptLang.CN) {
-            sb.append("\n\n## 页面记忆\n当前页面此前执行任务时已记忆（来过 ${page.visitCount} 次），优先复用已知入口：")
+            sb.append("\n\n## 页面记忆\n当前页面在既往任务中已有记忆（访问 ${page.visitCount} 次），应优先复用已知入口：")
             if (hotspots.isNotEmpty()) {
                 sb.append("\n- 已知控件：")
-                sb.append(hotspots.take(8).joinToString("、") { (label, sid) ->
+                // 不截断：控件与路径都是 AI 复用入口的直接依据，裁掉就只能重新探索
+                sb.append(hotspots.joinToString("、") { (label, sid) ->
                     if (sid.isBlank()) "「$label」" else "「$label」(id=$sid)"
                 })
             }
             if (paths.isNotEmpty()) {
                 sb.append("\n- 可去路径：")
-                sb.append(paths.take(6).joinToString("；") { p ->
+                sb.append(paths.joinToString("；") { p ->
                     // 控件标识让 AI 能按 id 精确复用入口；无标识（早期数据）退化为纯动作文案
                     if (p.fromControl.isBlank()) "${p.action} → ${p.toTitle}" else "${p.action}(id=${p.fromControl}) → ${p.toTitle}"
                 })
             }
         } else {
-            sb.append("\n\n## Page Memory\nThis page was memorized from previous task runs (visited ${page.visitCount}x); prefer the known entries:")
+            sb.append("\n\n## Page Memory\nThis page is memorized from earlier task runs (visited ${page.visitCount}x); prefer the known entries:")
             if (hotspots.isNotEmpty()) {
                 sb.append("\n- Known controls: ")
-                sb.append(hotspots.take(8).joinToString(", ") { (label, sid) ->
+                sb.append(hotspots.joinToString(", ") { (label, sid) ->
                     if (sid.isBlank()) "\"$label\"" else "\"$label\" (id=$sid)"
                 })
             }
             if (paths.isNotEmpty()) {
                 sb.append("\n- Known paths: ")
-                sb.append(paths.take(6).joinToString("; ") { p ->
+                sb.append(paths.joinToString("; ") { p ->
                     if (p.fromControl.isBlank()) "${p.action} -> ${p.toTitle}" else "${p.action} (id=${p.fromControl}) -> ${p.toTitle}"
                 })
             }
@@ -645,10 +646,10 @@ object AgentPrompts {
     fun pageMemoryPlanningBlock(lang: PromptLang, lines: List<String>): String {
         if (lines.isEmpty()) return ""
         return if (lang == PromptLang.CN) {
-            "\n\n# 页面记忆（规划可参考）\n以下页面与路径来自本机历史任务，规划时优先复用已知入口：\n" +
+            "\n\n# 页面记忆（规划可参考）\n下列页面与路径来自本机历史任务；规划时应优先复用已知入口：\n" +
                 lines.joinToString("\n") { "- $it" }
         } else {
-            "\n\n# Page Memory (plan may reference)\nThe following pages and paths were memorized from previous local task runs; prefer these known entries:\n" +
+            "\n\n# Page Memory (available to the plan)\nThe following pages and paths come from earlier local task runs; prefer these known entries when planning:\n" +
                 lines.joinToString("\n") { "- $it" }
         }
     }
@@ -701,87 +702,73 @@ object AgentPrompts {
         if (docHit) {
             sb.append("\n\n## 当前任务附加指导 · 文档生成\n")
             if (lang == PromptLang.CN) {
-                sb.append("检测到本任务需要生成/整理文档。素材齐了就在本步直接输出 write_doc，禁止在屏幕上打字、打开记事本/便签、或用 shell 写文件。模板：\n")
+                sb.append("检测到本任务需要生成或整理文档。素材齐备时在本步直接输出 write_doc；禁止在屏幕上打字、打开记事本或便签、使用 shell 写文件。模板：\n")
                 sb.append("""{"intent":"write_doc","text":"完整文档内容（Markdown）","summary":"给这份文档起的文件名.md（按内容命名，不要照抄本示例）","reasoning":"生成文档并在 Agent 页预览","expected":"文档已生成","confidence":0.95}""")
-                sb.append("\n正文（text）由你自己写：按用户要求组织内容，不要问用户「素材在哪」。内容需要外部事实（天气、汇率、搜索结果、设备信息）时，先花一步把它取回（browse_read / fetch / device_query），那一步的结果回来后，用 write_doc 成文（成文不必非要连着取回那一步，中间隔了几步也行）——所以本步到底是取回还是 write_doc，看素材在不在手上；确实缺关键信息且自己拿不到时才 give_up 并说明缺什么。")
+                sb.append("\n正文（text）由你撰写：按用户要求组织内容，禁止反问用户「素材在哪里」。内容需要外部事实（天气、汇率、搜索结果、设备信息）时，先用一步取回（browse_read / fetch / device_query），结果返回后使用 write_doc 成文（成文不必紧接取回那一步，中间可间隔若干步）；因此本步取回还是撰写，取决于素材是否在手；关键信息缺失且无法获取时才 give_up 并说明缺失内容。")
             } else {
-                sb.append("This task requires generating/compiling a document. When the material is in hand, output write_doc in this step; do NOT type on screen, open a notes app, or use shell to write files. Template:\n")
+                sb.append("This task requires generating or compiling a document. When the material is at hand, output write_doc in this step; do NOT type on screen, open a notes app, or write files with shell. Template:\n")
                 sb.append("""{"intent":"write_doc","text":"full document content (Markdown)","summary":"a filename for the document.md (name it by content; do not copy this example)","reasoning":"generate document, preview on the Agent page","expected":"document generated","confidence":0.95}""")
-                sb.append("\nYou write the body (text) yourself: organize the content per the user's request; never ask the user where the material is. When the content needs external facts (weather, exchange rate, search results, device info), spend one step fetching them first (browse_read / fetch / device_query) and write once that result is back (write_doc need not be the very next step — a few steps in between are fine); so whether this step fetches or writes depends on whether the material is already in hand; give_up with the reason only when a key fact is genuinely missing and unobtainable.")
+                sb.append("\nYou write the body (text) yourself: organize the content per the user request; never ask the user where the material is. When the content needs external facts (weather, exchange rate, search results, device info), spend one step fetching them first (browse_read / fetch / device_query) and write once that result is back (write_doc need not be the very next step — several steps in between are acceptable); so whether this step fetches or writes depends on whether the material is already at hand; give_up with the missing item only when a key fact is genuinely missing and unobtainable.")
             }
         }
         if (openHit) {
             sb.append("\n\n## 当前任务附加指导 · 页面直达(open)\n")
             if (lang == PromptLang.CN) {
-                sb.append("若目标页面有稳定直达方式，优先用 open 一键直达，减少逐步点击。")
-                sb.append("\n怎么填只有一个判据——**看用户给的是「一串网址/文件路径」还是「某个软件里的某个页面」**，两种形态不会同时出现：")
-                sb.append("\n- 给的是网址/文件 → 填 uri（网址给系统浏览器，本地文件 /sdcard/… 给系统文档/图片/播放器，端侧自动补类型），app 只是「用哪个应用打开」、可以不填：泛指类目（“用文档软件打开”）就不填，端侧优先系统自带；点名了具体应用（“用 WPS 打开”）才填。")
-                sb.append("\n- 给的是软件里的页面 → 用 app + page 两个字段（page 填下面列表里页面名前的数字，app 填软件名），没有 uri。能这样直达的一律优先，比逐步点击更稳；列表里没有这个页面时才退回 uri/scheme。")
-                sb.append("\nApp 内页、系统页若官方公开了深链（scheme）就照官方写法用；**别自己拼 scheme**，拿不准就改用 app+page 或 open_app 逐步。封闭 App（如微信聊天页）没有公开深链，直接走 open_app 逐步。")
+                sb.append("目标页面存在稳定直达方式时，优先使用 open 一步直达，减少逐步点击。")
+                sb.append("\n填写方式只有一个判据：**用户提供的是「网址 / 文件路径」还是「某个应用内的页面」**，两种形态不会同时出现：")
+                sb.append("\n- 网址 / 文件 → 填 uri（网址交给系统浏览器，本地文件 /sdcard/… 交给系统文档 / 图片 / 播放器，类型由端侧自动补全）；app 仅表示「用哪个应用打开」，可以省略：泛指类目（「用文档软件打开」）省略，端侧优先系统内置应用；用户点名具体应用（「用 WPS 打开」）时才填。")
+                sb.append("\n- 应用内页面 → 使用 app + page 两个字段（page 填下列列表页面名前的数字，app 填应用名），不含 uri。列表覆盖时应一律优先使用，稳定性高于逐步点击；列表未覆盖该页面时才退回 uri / scheme。")
+                sb.append("\n应用内页面与系统页面若官方公开了深链（scheme），按官方写法使用；**禁止自行拼接 scheme**，无法确定时改用 app+page 或 open_app 逐步操作。封闭应用（如微信聊天页）没有公开深链，直接使用 open_app 逐步操作。")
                 sb.append("""\n模板：{"intent":"open","uri":"/sdcard/Download/季度汇报.ppt","reasoning":"用文档软件打开PPT","expected":"文档应用显示该PPT","confidence":0.9}""")
-                sb.append("\n要读网页内容仍用 browse_*；uri 必须是用户给的或上一步结果里真实出现的，禁止编造路径。")
-                sb.append("以下软件页面可直达，用 open 的 **app + page 两个字段**（app 填软件名，page 填下面列表里页面名前面的那个数字）：\n")
+                sb.append("\n需要读取网页内容时仍使用 browse_*；uri 必须是用户提供的或「上一步结果」中真实出现的，禁止编造路径。")
+                sb.append("下列应用页面可直接打开，使用 open 的 **app + page 两个字段**（app 填应用名，page 填下列页面名前的数字）：\n")
                 sb.append(AppPageIndex.indexText())
                 sb.append("\n例如 ")
                 sb.append("""{"intent":"open","app":"高德地图","page":"1","reasoning":"直达高德搜索页","expected":"高德搜索页打开","confidence":0.9}""")
-                sb.append(" 表示直达高德那一行里序号 1 的那个页面。")
-                sb.append("\n列表里若列到“浏览器”，那一行指的是**启动浏览器应用本身**（索引里写的“网页”是浏览器自己的主页/新标签页，不是你手上那个网址）：只有用户要的就是「打开这个应用」时才用它。要打开某个具体网址则不看这一行——需要你读/操作网页内容走 browse_*，只是把网址给用户看走 open + uri。三者不要混用。")
+                sb.append(" 表示直达高德那一行中序号 1 的页面。")
+                sb.append("\n列表中的「浏览器」一行指**启动浏览器应用本身**（索引中的「网页」为浏览器主页 / 新标签页，不是用户提供的网址）：仅在用户要求「打开该应用」时使用。打开具体网址时不使用该行——需要读取或操作网页内容时使用 browse_*，仅向用户展示网址时使用 open + uri。三者禁止混用。")
             } else {
-                sb.append("If the target page has a stable direct open, prefer open to jump there directly.")
-                sb.append("\nThere is only one criterion for what to fill in — **is the user giving you a URL/file path, or a page inside some app?** The two forms never occur together:")
-                sb.append("\n- A URL/file → fill uri (URLs go to the system browser, local files /sdcard/… to the system document/image/player app; the device fills in the MIME type). app there only means \"which app to open it with\" and may be omitted: for a generic category (\"open it with a document app\") leave it empty and the device prefers a system app; fill it only when a specific app is named (\"open it with WPS\").")
-                sb.append("\n- A page inside an app → use the two fields app + page (page = the number in front of a page name in the list below, app = software name); no uri. When the list covers it, always prefer this — it is more reliable than tapping step by step; fall back to uri/scheme only for pages the list does not cover.")
-                sb.append("\nFor in-app and system pages, use the officially published deep link (scheme) when there is one; **never invent a scheme** — if unsure, use app+page or open_app step by step. Closed apps (e.g. a WeChat chat page) have no public deep link, so go with open_app.")
+                sb.append("When a target page has a stable direct open, prefer open to jump there in one step and avoid tapping through.")
+                sb.append("\nThere is only one criterion for what to fill in: **is the user giving a URL / file path, or a page inside an app?** The two forms never occur together:")
+                sb.append("\n- A URL / file → fill uri (URLs go to the system browser, local files /sdcard/… to the system document / image / player app, with the type filled in on-device); app only means \"which app opens it\" and may be omitted: omit it for a generic category (\"open it with a document app\") and the device prefers a system app; fill it only when a specific app is named (\"open it with WPS\").")
+                sb.append("\n- A page inside an app → use app + page (page = the number in front of a page name in the list below, app = app name) with no uri. When the list covers it, always prefer this — it is more reliable than tapping through; fall back to uri / scheme only for pages the list does not cover.")
+                sb.append("\nFor in-app and system pages, use the officially published deep link (scheme) when one exists; **never invent a scheme** — when unsure, use app+page or open_app step by step. Closed apps (e.g. a WeChat chat page) have no public deep link, so use open_app step by step.")
                 sb.append("""\nTemplate: {"intent":"open","uri":"/sdcard/Download/report.ppt","reasoning":"open the PPT with a document app","expected":"document app shows the PPT","confidence":0.9}""")
-                sb.append("\nReading page content still goes through browse_*; uri MUST be given by the user or appear in the last step result — never invent a path.")
-                sb.append("These software pages can be opened directly, using open's **two fields app + page** (app = software name, page = the number in front of a page name in the list below):\n")
+                sb.append("\nReading page content still goes through browse_*; uri MUST be provided by the user or genuinely appear in the \"Last step result\" — never invent a path.")
+                sb.append("The following app pages can be opened directly with open's **two fields app + page** (app = app name, page = the number in front of a page name below):\n")
                 sb.append(AppPageIndex.indexText())
                 sb.append("\nE.g. ")
                 sb.append("""{"intent":"open","app":"Amap","page":"1","reasoning":"jump to the Amap search page","expected":"Amap search page opens","confidence":0.9}""")
-                sb.append(" means jumping to item 1 in the Amap line.")
-                sb.append("\nIf the list contains \"browser\", that entry means **launching the browser app itself** (the \"web page\" in the index is the browser's own home/new-tab page, not the URL you were given): use it only when launching that app is exactly what the user wants. To open a specific URL, ignore that row — if you must read/operate the page go through browse_*, and if the URL is merely shown to the user go through open + uri. Never mix the three.")
+                sb.append(" jumps to item 1 in the Amap line.")
+                sb.append("\nA \"browser\" row in the list means **launching the browser app itself** (the \"web page\" in the index is the browser's own home / new-tab page, not the URL the user gave): use it only when launching that app is exactly what the user asks. To open a specific URL, ignore that row — use browse_* to read or operate page content, and open + uri to merely show a URL. Never mix the three.")
             }
         }
         if (browseHit) {
             sb.append("\n\n## 当前任务附加指导 · 上网与网页操作(browse_*)\n")
             if (lang == PromptLang.CN) {
-                sb.append("本 App 内置浏览器，可直接打开并操纵网页；网页在**后台静默**加载（界面不切走，截图里看不到网页），所以内容要用 browse_read 读，不用猜。\n")
+                sb.append("分流规则、通道权限、元素边界与回传口径见系统提示「网页浏览」章节；此处仅列可直接照抄的形态。\n")
                 sb.append("""打开网址：{"intent":"browse_open","uri":"https://www.bing.com/search?q=今天的汇率","reasoning":"打开网页查汇率","expected":"网页在后台静默加载完成","confidence":0.9}""")
-                sb.append("\n网址不明确就用搜索引擎直达页，例如 https://www.bing.com/search?q=关键词（关键词做 URL 编码）。\n")
-                sb.append("""看清当前网页：{"intent":"browse_read","reasoning":"读取网页内容","expected":"返回 Markdown 正文与可操作元素清单","confidence":0.9}""")
+                sb.append("\n网址不明确时使用搜索引擎直达页（关键词做 URL 编码）。")
+                sb.append("""\n读取正文：{"intent":"browse_read","reasoning":"读取网页内容","expected":"返回 Markdown 正文与可操作元素清单","confidence":0.9}""")
                 sb.append("""\n操作网页：{"intent":"browse_click","target":{"by":"text","value":"下一页"}} / {"intent":"browse_input","target":{"by":"text","value":"搜索"},"text":"关键词"} / {"intent":"browse_scroll","direction":"down"} / {"intent":"browse_back"}""")
-                sb.append("\n分流（先判断再动手）：要你读/操作网页内容（查资料、点网页链接、填网页表单）才用 browse_*；只是把网址打开给用户看、或用户点名\"用浏览器打开\"时，改用 open + uri 交系统浏览器，别占用内置浏览器。")
-                sb.append("\n通道特权（重要）：browse_* 是独立通道，不经过无障碍/Shizuku/无线 ADB——打开网页、读正文、翻页、搜索、勾选、填表单一律直接执行，不会卡在无障碍/Shizuku/无线 ADB 的授权门上。唯一可能被拦的是**不可逆操作**（点击目标命中不可逆词表 ${BrowserGuard.promptWords()}，或这条动作按规定带了 needs_confirmation、要先等用户确认）：端侧可能直接回“已拒绝点击（没有真正点下去）”。端侧怎么放行由它自己判定，**你不需要猜它这次会不会放行，也不需要知道当前处于什么模式**；但**哪些动作不可逆要由你来判断**——不可逆的照下面那条标上 needs_confirmation 再发。真收到“已拒绝”就说明这一步当下不允许，**同一个不可逆动作不要再发（改坐标、换措辞、换目标写法都算同一个），也不要降级成 tap 去点**，改为告知用户这一步需手动完成，或收尾说明原因。（这只管「被端侧拒绝」这一种情形；普通操作失败、找不到元素时照铁律 5 换策略继续试。）")
-                sb.append("\n边界（重要）：网页元素只能用 browse_click 按元素文字点（清单里看得见就点得到），禁止用 tap + 坐标去猜（这条只管网页元素；手机原生界面上的元素仍按「目标定位」的兜底顺序走）；browse_click / browse_input / browse_scroll / browse_back 都要求浏览器里已有打开的那一页，没有就先 browse_open；要点的元素清单里没有就先 browse_scroll 滚出来；静默上网不会切走 App 界面，不需要用 BACK 离开浏览器。")
-                sb.append("browse_read 返回两样：Markdown 正文（标题层级/列表/表格/代码块齐全，链接已内联成 [文字](网址)）+ 可操作元素清单（每行「N) [种类] 元素文字（提示：…）」，其中元素文字就是 browse_click / browse_input 的 target，原样取用；下拉框用 browse_input 选，text 填选项文字）。表格被拍平成管道表，跨列跨行单元格会丢，列可能错位，别拿错位数值下结论。")
-                sb.append("网页里的支付/提交订单/删除/发布/发送同属不可逆操作，必须带 \"needs_confirmation\": true。")
-                sb.append("browse_* 的结果都以**「上一步结果」文本**回传（browse_read 就是正文 + 元素清单），不会另给页面块；「当前页面」始终是手机前台界面的元素树，浏览器在后台加载不会改变它——所以别指望在元素树里看到网页内容。每步的执行结果（成功、被拒、失败原文）也都写在那里，照它判断这一步有没有落地，别默认「点了就算成了」。")
             } else {
-                sb.append("This app has a built-in browser that can open and drive web pages; it loads pages **silently in the background** — the UI is not switched and the page is NOT in any screenshot, so read the content with browse_read instead of guessing.\n")
+                sb.append("Routing rules, channel privilege, element boundaries and the return format are in the system \"Web Browsing\" section; only copy-ready forms are given here.\n")
                 sb.append("""Open a URL: {"intent":"browse_open","uri":"https://www.bing.com/search?q=USD+to+CNY","reasoning":"open a page to check the exchange rate","expected":"page loaded silently in the background","confidence":0.9}""")
-                sb.append("\nWhen the URL is unknown use a search-engine results URL, e.g. https://www.bing.com/search?q=keyword (URL-encode the keyword).\n")
-                sb.append("""Read the current page: {"intent":"browse_read","reasoning":"read the page content","expected":"Markdown body and actionable element list returned","confidence":0.9}""")
+                sb.append("\nWhen the URL is unknown, use a search-engine results URL (URL-encode the keyword).")
+                sb.append("""\nRead the page: {"intent":"browse_read","reasoning":"read the page content","expected":"Markdown body and actionable element list returned","confidence":0.9}""")
                 sb.append("""\nAct on the page: {"intent":"browse_click","target":{"by":"text","value":"Next"}} / {"intent":"browse_input","target":{"by":"text","value":"Search"},"text":"keyword"} / {"intent":"browse_scroll","direction":"down"} / {"intent":"browse_back"}""")
-                sb.append("\nSplit first: only use browse_* when you must read/operate the page content (research, click a web link, fill a web form); when the URL is merely shown to the user, or the user says \"open it in a browser\", switch to open + uri for the system browser — don't tie up the built-in browser.")
-                sb.append("\nChannel privilege (important): browse_* is an independent channel — no accessibility, no Shizuku, no wireless ADB — so opening a page, reading the body, pagination, search, checkbox toggles and form filling all run directly — they never stall on an accessibility/Shizuku/wireless-ADB permission gate. The only thing that can be blocked is an **irreversible action** (click target hitting the irreversible word list ${BrowserGuard.promptWordsEn()}, or the action carrying needs_confirmation and therefore waiting for the user's approval): the device may refuse outright with \"click refused (nothing was actually clicked)\". How the device decides is its own business — **you never need to predict whether it will allow this one, and never need to know which mode is active**; but **judging which actions are irreversible is yours to do** — mark those with needs_confirmation as stated below, then send. If you do get a refusal, that step is simply not allowed right now: **never send that same irreversible action again (changing coordinates, rewording, or rewriting the target all count as the same one), and never downgrade it to a tap** — tell the user this one step has to be done manually, or wrap up with the reason. (This only covers a device-side refusal; for an ordinary failure or a missing element, keep switching strategies per Iron Rule 5.)")
-                sb.append("\nBoundary (important): web elements may ONLY be clicked with browse_click by element text (what the list shows is what can be clicked) — never guess with tap + coordinates (this applies to web elements only — for elements in the native phone UI, follow the fallback order under \"Targeting\"); browse_click / browse_input / browse_scroll / browse_back all require a page already loaded in the browser, otherwise browse_open first; if the element isn't in the list, scroll it into view with browse_scroll; silent browsing never switches the app UI away, so you do not need BACK to leave the browser.")
-                sb.append("browse_read returns two things: the Markdown body (heading levels/lists/tables/code blocks, links already inlined as [text](url)) + an actionable-element list (each line \"N) [kind] element text (hint: …)\", where the element text is exactly the target for browse_click / browse_input — use it verbatim; a dropdown is operated with browse_input, putting the option text in text). Tables are flattened into pipe tables, so colspan/rowspan cells are lost and columns may end up misaligned — never draw conclusions from misaligned values.")
-                sb.append("Pay / place order / delete / publish / send inside a web page are irreversible too and MUST carry \"needs_confirmation\": true.")
-                sb.append("Every browse_* result comes back as **text in the last step result** (browse_read = Markdown body + element list) — there is no separate page block for it; \"current page\" is always the foreground phone UI's element tree, and the browser loading in the background never changes it, so never expect to find web content in the element tree. Each step's outcome (success, refusal, or the failure text) is reported there too — judge from it whether the step landed instead of assuming a click worked.")
             }
         }
         if (fetchHit) {
             sb.append("\n\n## 当前任务附加指导 · 正文取回(fetch)\n")
             if (lang == PromptLang.CN) {
-                sb.append("本机已装并授权 Termux（普通应用权限的 Linux 环境），可让端侧直接取回**纯文本正文**：接口 JSON / 纯文本原样返回，比在界面上翻页查找更可靠。\n")
-                sb.append("""用法：{"intent":"fetch","uri":"https://api.example.com/exchange-rate.json","reasoning":"取接口返回的汇率数据","expected":"返回正文文本","confidence":0.9}""")
-                sb.append("\n取回的内容会作为上一步结果回传给你，可据此继续（例如用 write_doc 汇总成文档）。\n")
-                sb.append("边界（重要）：**它只服务纯文本接口**（JSON/纯文本）；用户给的是网页网址时不要用 fetch，只要需要看网页界面或网页正文，一律走 browse_*。你只提供 uri，命令由端侧拼装执行，禁止输出任何命令；仅支持 http/https；需要登录态的私密接口不要用（只会拿到登录页）。")
+                sb.append("本机已安装并授权 Termux：端侧可直接取回**纯文本正文**（JSON / 纯文本接口），可靠性高于在界面中翻页查找。本条仅适用于纯文本接口；网页界面一律使用 browse_*。")
+                sb.append("""\n模板：{"intent":"fetch","uri":"https://api.example.com/exchange-rate.json","reasoning":"取接口返回的汇率数据","expected":"返回正文文本","confidence":0.9}""")
+                sb.append("\n取回内容作为「上一步结果」返回；你只提供 uri，命令由端侧拼装，禁止输出任何命令。")
             } else {
-                sb.append("Termux is installed and authorized on this device (a plain-app-permission Linux environment), so the device can fetch **plain-text bodies** directly — JSON/plain-text APIs come back as-is, which is more reliable than paging through the UI.\n")
-                sb.append("""Usage: {"intent":"fetch","uri":"https://api.example.com/exchange-rate.json","reasoning":"get the exchange rate JSON","expected":"body text returned","confidence":0.9}""")
-                sb.append("\nThe retrieved content is returned to you as the previous step result; continue from there (e.g. summarize it with write_doc).\n")
-                sb.append("Boundary (important): **it serves plain-text APIs only** (JSON/plain text) — never use fetch when the user gives you a web URL; whenever you need to see a web UI or page body, always go through browse_*. You only supply uri — the command is assembled and executed on-device, so never output any command. Only http/https is supported. Do not use it on endpoints that require a logged-in session (you would only get a login page).")
+                sb.append("Termux is installed and authorized: the device can fetch **plain-text bodies** directly (JSON / plain-text APIs), which is more reliable than paging through the UI. This applies to plain-text APIs only — any web UI goes through browse_*.")
+                sb.append("""\nTemplate: {"intent":"fetch","uri":"https://api.example.com/exchange-rate.json","reasoning":"get the exchange rate JSON","expected":"body text returned","confidence":0.9}""")
+                sb.append("\nThe body returns as the \"Last step result\"; you only supply uri — the command is assembled on-device, so never output any command.")
             }
         }
         return sb.toString()

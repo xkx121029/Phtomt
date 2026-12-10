@@ -18,19 +18,6 @@ internal object EngineLimits {
     /** 端侧视觉单次识别的超时（ms）：3B 在 CPU 上较慢，超时回退云端/本地，避免阻塞决策循环 */
     internal const val EXTERNAL_VISION_TIMEOUT = 20_000L
 
-    /** 决策链路最多保留的近期对话轮次（每轮 user+assistant 各算一条）。超过则截断早期历史，
-     *  让长线任务上下文长度保持恒定，避免历史无限累积拖慢/带偏 AI */
-    internal const val MAX_DIALOG_TURNS = 6
-
-    /**
-     * 决策消息本体（`messages`）里保留的非系统消息条数上限。
-     *
-     * [MAX_DIALOG_TURNS] 只约束「发给模型的那一份」，若本体不裁，100 步的任务会在内存里
-     * 一直挂着全部历史（每条都含整页文本）。这里与发送口径取同一个数量：
-     * 早于这个窗口的历史本来就不会被发出去，留着只是占内存。
-     */
-    internal const val MAX_DIALOG_MESSAGES = MAX_DIALOG_TURNS * 2
-
     /**
      * 单条调试轨迹（StepTrace）里正文的最大字符数。
      *

@@ -272,9 +272,6 @@ val coverageMinLines = mapOf(
     "com/phoneagent/device/ops" to 1047,
 )
 
-// 覆盖率闸门失败时的逐类诊断（实现在 root 的 gradle/coverage-shame.gradle.kts，六个模块共用一份）。
-val coverageShame = rootProject.extra["coverageShame"] as (String, (String) -> Boolean, Int, Int?, String) -> String
-
 val checkPureLogicCoverage by tasks.registering {
     group = "verification"
     description = "校验纯逻辑包的单元测试覆盖率不低于阈值（不含真机依赖的包）"
@@ -316,27 +313,13 @@ val checkPureLogicCoverage by tasks.registering {
             coverageMinLines[pkg]?.let { minLines ->
                 if (total < minLines) {
                     failures += "  $pkg 只剩 $total 行可执行代码（下限 $minLines）：包里的类被搬走了？" +
-                        "规则要跟着迁到那个模块自己的闸门里，而不是留在这里改测剩下的类。\n" +
-                        coverageShame(
-                            text,
-                            { name: String -> name.startsWith("$pkg/") },
-                            total,
-                            minLines,
-                            "app/build.gradle.kts 的 coverageMinLines",
-                        )
+                        "规则要跟着迁到那个模块自己的闸门里，而不是留在这里改测剩下的类。"
                 }
             }
             val ratio = covered.toDouble() / total
             val pct = "%.1f%%".format(ratio * 100)
             if (ratio + 1e-9 < threshold) {
-                failures += "  $pkg 行覆盖率 $pct < 阈值 ${"%.0f%%".format(threshold * 100)}（$covered/$total）\n" +
-                    coverageShame(
-                        text,
-                        { name: String -> name.startsWith("$pkg/") },
-                        total,
-                        null,
-                        "app/build.gradle.kts 的 coverageRules",
-                    )
+                failures += "  $pkg 行覆盖率 $pct < 阈值 ${"%.0f%%".format(threshold * 100)}（$covered/$total）"
             } else {
                 logger.lifecycle("覆盖率闸门通过：$pkg $pct ≥ ${"%.0f%%".format(threshold * 100)}")
             }
@@ -524,9 +507,6 @@ dependencies {
     // 与 :provider 共享同一份定义，序列化两端严格一致
     implementation(project(":provider-api"))
 
-    // 编码环境跨进程契约（IEnvProvider AIDL）：与 :env 组件共享同一份定义
-    implementation(project(":env-api"))
-
     // 从 :app 抽出的纯逻辑模块（模块化 P0）：包名不变，调用方 import 不用改
     implementation(project(":core:text"))
     implementation(project(":core:log"))
@@ -538,10 +518,6 @@ dependencies {
     implementation(project(":core:security"))
     implementation(project(":core:perf"))
     implementation(project(":data"))
-
-    // 模块化 P2：UI 设计层（主题令牌 / 共用组件 / 图标集）。
-    // 包名不变，所以 :app 里对 ui.theme / ui.components / ui.icons 的 import 一行都没改。
-    implementation(project(":ui:design"))
 
     // 端侧视觉离线兜底：ML Kit 中文 OCR（3B 模型未下载/推理失败时框选控件）
     implementation(libs.mlkit.text.chinese)
@@ -556,38 +532,6 @@ dependencies {
 }
 
 // 版本号已由根 build.gradle.kts 统一计算并回写 version.properties
-
-// ---------------------------------------------------------------------------
-// 编码 agent host 同步：从 happy_ACA 上游仓库单向同步 agent-core 源码到
-// assets/agent-host（tool/bundle_host.mjs 生成 VERSION 内容指纹，RuntimeBootstrap
-// 据指纹决定是否重新解压）。只经脚本单向流动，assets/agent-host 不手改、不提交。
-// HACA 检出不存在时跳过（CI/纯 HPA 开发者无需克隆上游仓库），路径可用
-// HACA_ROOT 环境变量覆盖，默认 ../happy_ACA。
-// ---------------------------------------------------------------------------
-val hacaRoot = System.getenv("HACA_ROOT") ?: rootProject.file("../happy_ACA").absolutePath
-val bundleHost by tasks.registering(Exec::class) {
-    workingDir = rootProject.projectDir
-    environment("HACA_ROOT", hacaRoot)
-    commandLine("node", "tool/bundle_host.mjs")
-    // 声明输入/输出，让「上游源码没变」的构建直接判定 UP-TO-DATE。
-    // 之前这里没有任何 inputs/outputs：每次构建都要起一次 node、重写 45 个 asset
-    // 文件并抢构建锁。实测写出的内容不变，所以 mergeAssets 本来就命中 UP-TO-DATE；
-    // 这项省的是每次约 1.5s 的 node 启动与无谓文件重写，产物不变。
-    inputs.dir("$hacaRoot/packages/agent-core/src")
-        .withPropertyName("hacaAgentCoreSrc")
-        .withPathSensitivity(PathSensitivity.RELATIVE)
-        .skipWhenEmpty()
-    inputs.file(rootProject.file("tool/bundle_host.mjs"))
-        .withPropertyName("bundleHostScript")
-        .withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.dir(file("src/main/assets/agent-host"))
-        .withPropertyName("agentHostAssets")
-    onlyIf { file("$hacaRoot/packages/agent-core/src/index.js").exists() }
-}
-
-tasks.matching { it.name.startsWith("pre") && it.name.endsWith("Build") }.configureEach {
-    dependsOn(bundleHost)
-}
 
 // ---------------------------------------------------------------------------
 // 权限 Provider APK（assets 内静态资产）：由 :provider 产物同步进
@@ -787,54 +731,4 @@ if (!file("src/debug/assets/provider/provider.apk").exists()) {
 }
 if (!file("src/release/assets/provider/provider.apk").exists()) {
     tasks.matching { it.name == "mergeReleaseAssets" }.configureEach { dependsOn(syncProviderRelease) }
-}
-
-// ---------------------------------------------------------------------------
-// 编码环境组件 APK（assets 内静态资产）。
-// 构建时由 :app:syncEnvDebug / syncEnvRelease 从 :env 产物同步到
-// src/{debug,release}/assets/env/ 下，属生成物、不进仓库（见 .gitignore）；
-// 需要单独刷新时手动执行：.\gradlew.bat :app:syncEnvAssets
-// 不做源码指纹闸门：env 的 AIDL 契约由 env-api 模块参与主应用编译，
-// 契约不同步会直接编译失败；APK 落后只影响运行时能力（install/build 由版本号兜底）。
-// ---------------------------------------------------------------------------
-val envBuildDir = project(":env").layout.buildDirectory
-
-val syncEnvDebug by tasks.registering(Copy::class) {
-    group = "env"
-    description = "把最新 env-debug.apk 同步进主应用 debug assets（构建产物，不提交）"
-    dependsOn(":env:assembleDebug", ":env:writeEnvVersion")
-    from(envBuildDir.file("outputs/apk/debug/env-debug.apk")) { rename { "env.apk" } }
-    from(envBuildDir.file("env/version.txt"))
-    into(file("src/debug/assets/env"))
-}
-
-val syncEnvRelease by tasks.registering(Copy::class) {
-    group = "env"
-    description = "把最新 env-release.apk 同步进主应用 release assets（需上传密钥，构建产物不提交）"
-    // 与 syncProviderRelease 同理：env 组件也是 signature 级权限（BIND_ENV），
-    // 缺上传密钥时拿 debug 包顶上等于发出「环境通道全废」的包，故 fail-closed。
-    dependsOn(requireUploadSigning)
-    mustRunAfter(requireUploadSigning)
-    dependsOn(":env:assembleRelease", ":env:writeEnvVersion")
-    from(envBuildDir.file("outputs/apk/release/env-release.apk")) { rename { "env.apk" } }
-    from(envBuildDir.file("env/version.txt"))
-    into(file("src/release/assets/env"))
-}
-
-tasks.register("syncEnvAssets") {
-    group = "env"
-    description = "同步两个变体的编码环境组件 APK 到主应用 assets（env 改动后手动执行）"
-    dependsOn(syncEnvDebug, syncEnvRelease)
-}
-
-// 同一次调用里跑 syncEnvAssets + assemble* 时，assets 合并必须等同步落盘完成
-tasks.matching { it.name == "mergeDebugAssets" }.configureEach { mustRunAfter(syncEnvDebug) }
-tasks.matching { it.name == "mergeReleaseAssets" }.configureEach { mustRunAfter(syncEnvRelease) }
-
-// env.apk 不进仓库：干净检出时自动补一次同步，避免装出「编码通道全部不可用」的静默坏包。
-if (!file("src/debug/assets/env/env.apk").exists()) {
-    tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(syncEnvDebug) }
-}
-if (!file("src/release/assets/env/env.apk").exists()) {
-    tasks.matching { it.name == "mergeReleaseAssets" }.configureEach { dependsOn(syncEnvRelease) }
 }

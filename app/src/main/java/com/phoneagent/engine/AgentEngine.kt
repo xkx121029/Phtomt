@@ -88,8 +88,6 @@ import com.phoneagent.engine.runtime.EngineLimits.MAX_CONVERSATION_CHATS
 import com.phoneagent.engine.docs.retrieveSafely
 import com.phoneagent.engine.runtime.EngineLimits.MAX_DEVICE_QUERY_OUTPUT
 import com.phoneagent.engine.runtime.EngineLimits.MAX_DECISION_TIMEOUT_STREAK
-import com.phoneagent.engine.runtime.EngineLimits.MAX_DIALOG_MESSAGES
-import com.phoneagent.engine.runtime.EngineLimits.MAX_DIALOG_TURNS
 import com.phoneagent.engine.runtime.EngineLimits.MAX_EXECUTION_HISTORY
 import com.phoneagent.engine.runtime.EngineLimits.MAX_PARAM_REFILL
 import com.phoneagent.engine.runtime.EngineLimits.METHOD_DOC_STEP_TIMEOUT_MS
@@ -1087,9 +1085,6 @@ class AgentEngine(
 
     fun cancelPlanning() = planningFlow.cancelPlanning()
 
-    /** 规划失败卡的「重试」出口：拿同一条待规划任务重新走一遍规划 */
-    fun retryPlanning() = planningFlow.retryPlanning()
-
     /**
      * 从 AI 响应中提取 JSON 对象（纯逻辑实现见 [EngineRules.extractJsonObject]）。
      * 策略（按优先级）：
@@ -1578,53 +1573,20 @@ class AgentEngine(
                     ),
                 )
             }
-            // 本体同步收缩：发送端只截一份副本，本体不裁会让长线任务把全部历史留在内存里
-            trimDialogMessages(messages)
             outcome
         }
 
     }
 
     /**
-     * 裁剪决策消息本体（[messages]）的早期对话。
+     * 构造送往 AI 决策的消息列表：**完整保留本任务的全部对话历史**，不做轮次截断。
      *
-     * [chatHistory] 只截断「发给模型的那一份」，本体若一直 append，长线任务会在内存里挂着
-     * 全部历史（每条都含整页页面文本）。这里按与发送端相同的窗口原地收缩，
-     * 系统消息（铁律 / 技能 / 通道说明）全部保留。
+     * 早先只带最近几轮，长线任务里模型会忘掉前面点过什么、填过什么、哪条路已证明走不通，
+     * 于是重复尝试甚至回退已完成的步骤。这里改为全量发送：系统消息在前，其后是
+     * 本任务按时间追加的全部动作与结果，最后追加当前轮 user 消息。
      */
-    private fun trimDialogMessages(messages: MutableList<ChatMessageDto>) {
-        val dialog = messages.count { it.role != "system" }
-        if (dialog <= MAX_DIALOG_MESSAGES) return
-        // 从后往前保留最近 MAX_DIALOG_MESSAGES 条非系统消息，系统消息原样留下
-        val keep = java.util.ArrayDeque<ChatMessageDto>(MAX_DIALOG_MESSAGES + 8)
-        var remaining = MAX_DIALOG_MESSAGES
-        for (i in messages.indices.reversed()) {
-            val m = messages[i]
-            if (m.role == "system") continue
-            if (remaining > 0) {
-                keep.addFirst(m)
-                remaining--
-            }
-        }
-        val trimmed = messages.filter { it.role == "system" } + keep
-        messages.clear()
-        messages.addAll(trimmed)
-    }
-
-    /**
-     * 构造送往 AI 决策的消息列表，做长线任务的历史压缩：
-     * - 系统消息（role="system"）全部保留（铁律/技能/通道说明，数量少且关键）
-     * - 非系统对话只保留最近 [MAX_DIALOG_TURNS] 轮，早期轮次丢弃
-     * - 追加当前轮的 user 消息
-     * 每轮 user 消息已自带"第几步 + 上一步结果 + 当前页面 + 端侧已识别控件"，AI 无需完整旧历史即可决策当前位置，
-     * 因此截断能显著降低长线任务的 token 成本与理解压力，且不丢失关键上下文。
-     */
-    private fun chatHistory(messages: List<ChatMessageDto>, currentUserMsg: ChatMessageDto): List<ChatMessageDto> {
-        val system = messages.filter { it.role == "system" }
-        val dialog = messages.filter { it.role != "system" }
-        val recent = dialog.takeLast(MAX_DIALOG_TURNS * 2)
-        return system + recent + currentUserMsg
-    }
+    private fun chatHistory(messages: List<ChatMessageDto>, currentUserMsg: ChatMessageDto): List<ChatMessageDto> =
+        messages + currentUserMsg
 
     /**
      * 参数缺失补全：当转译结果因缺少必需参数 [IntentTranslator.TranslationResult.MissingParam]
@@ -1936,6 +1898,8 @@ class AgentEngine(
             DataSanitizer.sanitize(com.phoneagent.engine.perception.PageAnnotator.knownControlsText(annotated.elements)) +
             AgentPrompts.situationalExtras(currentLang, task, termuxBridge?.isAvailable() == true) +
             taskMemoryText() +
+            // 已执行操作时间线：对话历史只够放最近几轮，长线任务要靠这段才能记住前几十步做过什么
+            opsTimelineText() +
             // 页面记忆：命中已记忆页面时注入已知热点与可去路径（空串不占上下文）
             pageMemoryHint +
             // 通知感知：通知监听开启时注入最新通知（验证码/提醒），屏幕元素树读不到的事实（空串不占上下文）
@@ -2845,6 +2809,10 @@ class AgentEngine(
     private fun taskMemoryText(): String =
         StepTexts.taskMemory(currentTaskMemory, completedSteps, totalPlannedSteps)
 
+    /** 本任务已执行操作时间线（见 [StepTexts.opsTimeline]）：补上被对话窗口截掉的早期操作记忆 */
+    private fun opsTimelineText(): String =
+        StepTexts.opsTimeline(_executionHistory.value, currentTaskId, currentLang)
+
     /** 任务完成后，通过悬浮窗交互请用户确认是否保存为模板（不自动入库） */
     private fun requestConfirmSaveTemplate() {
         uiBridge.showFloatingInteraction(
@@ -3340,14 +3308,8 @@ sealed class PlanPhase {
     data class Reply(val text: String) : PlanPhase()
     /** 已批准，开始执行 */
     data class Approved(val plan: TaskPlan?) : PlanPhase()
-    /**
-     * 规划失败。
-     *
-     * [configProblem] 标出「失败是因为模型配置还没填齐」——这种失败重试还是同一个结果，
-     * 卡片据此给「去配置」而不是「重试」（见 [com.phoneagent.ui.agent.AgentTerminal.planFailedActions]）。
-     * 判据只在产生失败的地方知道，所以在源头记下，不让界面拿文案去猜。
-     */
-    data class Error(val message: String, val configProblem: Boolean = false) : PlanPhase()
+    /** 规划失败 */
+    data class Error(val message: String) : PlanPhase()
 }
 
 // 视觉/思考模型配置已提为 internal 顶层类（见 DecisionModels.kt，重构批次 4）

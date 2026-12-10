@@ -121,20 +121,6 @@ internal fun settingsGroups(): List<SettingsGroup> = listOf(
                     }
                 },
             ),
-            SettingsEntry(
-                page = SettingsPage.CODING,
-                icon = AppIcons.Code,
-                title = "编码 Agent",
-                subtitle = "运行时 / 审批档位 / 工作区",
-                tone = SettingsTone.Warm,
-                summary = { ctx ->
-                    when (ctx.st.codingApprovalMode) {
-                        "ask" -> "审批：询问"
-                        "bypass" -> "审批：全自动"
-                        else -> "审批：默认放行"
-                    }
-                },
-            ),
         ),
     ),
     SettingsGroup(
