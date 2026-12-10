@@ -142,6 +142,17 @@ jobs:
       #      只保留仍留在 :app 的类，并按新的行数调低 coverageMinLines（两边注释互相指向）。
       #   4. 测试跟着包走：被测类的单测要搬进模块，否则模块的覆盖率闸门量的是空壳
       #      （:core:text 就是先只有 36.3%）。path 上确认 paths-ignore 没吞掉模块目录。
+      #   5. NO-SOURCE 兜底：把 `模块|测试任务|用例下限` 加进 tool/check-test-results.sh
+      #      的 EXPECTED 表。这一步不依赖工具链版本，对所有模块统一生效，而且不只是
+      #      「一条都没有」才红——某个模块用例数突然掉到下限以下也红。
+      #      只加 1~3 不加这一条，模块的测试任务可以一直空跑而 CI 永远绿（已发生过两次）。
+      #
+      # 1 和 5 是同一份模块清单的两处写法，以前全靠人记着同时改（:ui:design 那次
+      # 两处都改对纯属运气）。现在由 `sh tool/check-module-lists.sh` 机械强制一致：
+      # 上面这串测试任务 与 EXPECTED 表 多一条少一条都红；settings.gradle.kts 里
+      # include 了、带 src/test 目录却不在清单里的模块也红（:provider / :env /
+      # :shizuku-server 就是这样被抓出来的，它们的 59 条测试以前从没在 CI 上跑过）。
+      # 本地提交前跑同一条命令即可，不用等 CI。
       # ---------------------------------------------------------------------
       - name: Detekt + Lint (static analysis, non-blocking)
         # 两个都不阻断出包（存量问题未清理完），合并到同一次 Gradle 调用：
@@ -156,7 +167,7 @@ jobs:
         # CyclomaticComplexMethod 20…），大多在基线生成之后新增。清理完之前它不该挡住产包，
         # 清理后把 continue-on-error 去掉即可恢复阻断，并把这个步骤拆回独立步骤。
         continue-on-error: true
-        run: ./gradlew :app:detekt :app:lintDebug :core:text:detekt :core:log:detekt :domain:detekt :core:security:detekt :core:perf:detekt :data:detekt --continue --stacktrace
+        run: ./gradlew :app:detekt :app:lintDebug :core:text:detekt :core:log:detekt :domain:detekt :core:security:detekt :core:perf:detekt :data:detekt :feature:coding:detekt --continue --stacktrace
 
       - name: Detekt baseline guards
         # 基线只减不增 + 分类合计必须等于总条目数（防止只改总数不更新分类表）。
@@ -167,7 +178,7 @@ jobs:
         # 所以每个模块都要跑它自己的 checkDetektBaseline。
         # :core:log 没有 baseline.xml，那个任务会显式打印"跳过"并以成功退出
         # （见 core/log/build.gradle.kts），因此这里可以无条件列出。
-        run: ./gradlew :app:checkDetektBaseline :app:checkDetektBaselineBreakdown :core:text:checkDetektBaseline :core:log:checkDetektBaseline :domain:checkDetektBaseline :core:security:checkDetektBaseline :core:perf:checkDetektBaseline :data:checkDetektBaseline --stacktrace
+        run: ./gradlew :app:checkDetektBaseline :app:checkDetektBaselineBreakdown :core:text:checkDetektBaseline :core:log:checkDetektBaseline :domain:checkDetektBaseline :core:security:checkDetektBaseline :core:perf:checkDetektBaseline :data:checkDetektBaseline :feature:coding:checkDetektBaseline --stacktrace
 
       - name: Unit tests + coverage gates
         # 测试、覆盖率报告、纯逻辑覆盖率闸门一次跑完：后两者都依赖测试结果，
@@ -178,7 +189,42 @@ jobs:
         # 曾因此在 CI 上一条都不跑，而这个步骤全绿。
         # 覆盖率闸门同理分两处：:app 守自己编译集里的包（checkPureLogicCoverage），
         # 各模块守自己那份（:core:text:checkCoreTextCoverage）。
-        run: ./gradlew :app:testDebugUnitTest :core:text:test :core:log:testDebugUnitTest :domain:test :core:security:testDebugUnitTest :core:perf:testDebugUnitTest :data:testDebugUnitTest :app:createDebugUnitTestCoverageReport :app:checkPureLogicCoverage :core:text:checkCoreTextCoverage :domain:checkDomainCoverage :core:security:checkCoreSecurityCoverage :data:checkDataCoverage --stacktrace
+        run: |
+          # 先清结果目录：Test 任务是 UP-TO-DATE 或 NO-SOURCE 时压根不会碰它，
+          # 上一次的 XML 会原地留着 —— 不清就直接数文件，「没执行」和「执行过」分不出来。
+          sh tool/check-test-results.sh --clean
+          # 这一串里的测试任务必须与 tool/check-test-results.sh 的 EXPECTED 表逐条一致，
+          # 由下面那一步（sh tool/check-module-lists.sh）机械校验：多一条少一条都红。
+          #
+          # :provider / :env / :shizuku-server 原本不在这串里，它们的 59 条测试
+          # （22 + 30 + 7）从来没在 CI 上跑过 —— 这三个模块都是独立 APK / 库，
+          # :app 的测试任务编译不到它们，所以「没跑」这件事一直没有出口码。
+          # :feature:coding 同理：Coding 整片搬出 :app 之后，它的 93 条测试只有
+          # 显式列出才会执行，:app:testDebugUnitTest 既编不到也跑不到。
+          ./gradlew :app:testDebugUnitTest :core:text:test :core:log:testDebugUnitTest :domain:test :core:security:testDebugUnitTest :core:perf:testDebugUnitTest :data:testDebugUnitTest :feature:coding:testDebugUnitTest :provider:testDebugUnitTest :env:testDebugUnitTest :shizuku-server:testDebugUnitTest :app:createDebugUnitTestCoverageReport :app:checkPureLogicCoverage :core:text:checkCoreTextCoverage :domain:checkDomainCoverage :core:security:checkCoreSecurityCoverage :data:checkDataCoverage :feature:coding:checkFeatureCodingCoverage --stacktrace
+
+      - name: Assert module lists agree (workflow / EXPECTED / settings)
+        # 两份手写清单必须逐条一致，且不能漏掉带测试的新模块：
+        #   A. 上一步 gradlew 任务串里的测试任务  ==  tool/check-test-results.sh 的 EXPECTED 表
+        #      （表里有却没跑 → 该模块测试不上 CI；跑了却没记 → 兜底断言不看它）；
+        #   B. settings.gradle.kts 里 include 了、目录下有 src/test，却不在清单里 → 红。
+        #      这类模块的测试永远不会执行，而且「一条都没跑」不会产生任何非零退出码；
+        #   C. 清单里有、settings.gradle.kts 里已经没有的模块 → 红（删模块后的残留）。
+        # 顺序有意放在 NO-SOURCE 兜底之前：清单不一致时，下一步的用例数没有意义。
+        run: sh tool/check-module-lists.sh
+
+      - name: Assert unit tests actually ran (NO-SOURCE guard)
+        # 上面那个 gradle 调用绿了，不代表有用例执行过：测试源集为空（NO-SOURCE）时
+        # 任务直接跳过、退出码 0，一条用例都没跑也照样 BUILD SUCCESSFUL。
+        # 这不是假设，本期真实发生过两次：:core:log 的 4 条测试留在 :app 里、
+        # :core:perf 第一版 0 条，两个模块的测试任务都是 NO-SOURCE 而 CI 全绿。
+        #
+        # 兜底分两层，缺一层就会假绿：
+        #   1. 模块清单（含测试任务名与用例下限）只有一份，在 tool/check-test-results.sh 里，
+        #      上一步 --clean 和这里断言读的是同一张表，不会漂移；
+        #   2. 断言看的是**本次跑出来的**结果 XML 与用例数，不是 exit code。
+        # 模块清单与 add 顺序无关。新模块要加进那张表，见任务开头 checklist 第 5 条。
+        run: sh tool/check-test-results.sh
 
       - name: Doc anchors (docs/judgement-index.md)
         # 判据索引表的 file:line 锚点校验：函数改名或代码挪位之后，锚点仍然"存在"
@@ -467,10 +513,53 @@ jobs:
             echo "::error title=拒绝覆盖已发布版本::tag $TAG 已经存在。不会用 --clobber 覆盖它——请检查 Compute 与 Assert 步骤为何没拦住。"
             exit 1
           fi
-          gh release create "$TAG" "$APK" \
-            --title "Happy Phone Agent $VERSION_NAME ($CHANNEL)" \
-            --notes-file release-notes.md \
-            --prerelease
+          # 建 Release 是整个流水线里唯一会撞上 GitHub 服务端瞬时故障的写操作。
+          # run 3e9f6021 就烧在这里：`HTTP 500 .../releases` → 构建全绿到最后一步才红，
+          # versionCode 9238 报废，而且 Persist 被跳过、计数器没推进。
+          # 所以这里做有限重试（3 次，退避 5s / 15s），但判据必须保守，避免把确定性
+          # 失败也拖成 20 秒等待 + 模糊日志：
+          #   HTTP 5xx / HTTP 429 / timeout / timed out / connection reset → 服务端或链路抖动，重试
+          #   HTTP 4xx（422 已存在、401/403 权限）                          → 重试一万次也一样红，立刻失败
+          # 判据靠匹配 gh 打印在 stderr 上的错误文本（形如 `HTTP 500: ...`），所以命令输出
+          # 必须 2>&1 捕获后再判断，不能让它直接刷到日志里。
+          # 只重试 gh release create 本身：上面那条 gh release view 是 fail-closed 检查，
+          # 撞到「已发布」必须立刻红，绝不能包进重试。
+          retryable_release_error() {
+            case "$1" in
+              *"HTTP 5"*|*"HTTP 429"*|*timeout*|*"timed out"*|*"connection reset"*|*"Connection reset"*) return 0 ;;
+            esac
+            return 1
+          }
+          RELEASE_OK=0
+          RELEASE_ATTEMPT=0
+          RELEASE_OUT=""
+          while [ "$RELEASE_ATTEMPT" -lt 3 ]; do
+            RELEASE_ATTEMPT=$((RELEASE_ATTEMPT + 1))
+            if RELEASE_OUT=$(gh release create "$TAG" "$APK" \
+                 --title "Happy Phone Agent $VERSION_NAME ($CHANNEL)" \
+                 --notes-file release-notes.md \
+                 --prerelease 2>&1); then
+              RELEASE_OK=1
+              printf '%s\n' "$RELEASE_OUT"
+              break
+            fi
+            printf '%s\n' "$RELEASE_OUT"
+            # 单行化，避免多行输出把 ::error:: 之后的上下文截掉。
+            RELEASE_LAST=$(printf '%s' "$RELEASE_OUT" | tr '\n' ' ' | cut -c1-400)
+            if ! retryable_release_error "$RELEASE_OUT"; then
+              echo "::error title=GitHub Release 发布失败（不可重试）::tag=$TAG 第 $RELEASE_ATTEMPT/3 次；gh 报的不是瞬时故障（4xx 或本地错误），重试无意义，故不再重试。若是 422 且 $TAG 已存在，说明发行版建成了但附件上传失败，需要人工补传 APK。最后一次输出：$RELEASE_LAST"
+              exit 1
+            fi
+            if [ "$RELEASE_ATTEMPT" -lt 3 ]; then
+              if [ "$RELEASE_ATTEMPT" -eq 1 ]; then RELEASE_DELAY=5; else RELEASE_DELAY=15; fi
+              echo "::warning title=GitHub Release 发布遇到瞬时错误::tag=$TAG 第 $RELEASE_ATTEMPT/3 次失败，${RELEASE_DELAY}s 后重试：$RELEASE_LAST"
+              sleep "$RELEASE_DELAY"
+            fi
+          done
+          if [ "$RELEASE_OK" != "1" ]; then
+            echo "::error title=GitHub Release 发布重试耗尽::tag=$TAG 共试 $RELEASE_ATTEMPT 次仍失败（每次都是瞬时故障）。最后一次输出：$RELEASE_LAST。注意：Persist 步骤不会执行，本次 versionCode 不推进，下一次运行会按「tag 最大值 + 1」自动跳号。"
+            exit 1
+          fi
 
       - name: Persist version counter
         # 出包成功才把计数器推进一步（失败不烧号）。
@@ -575,21 +664,76 @@ jobs:
           BODY=$(printf '**渠道**：%s\n**版本**：%s（versionCode %s）\n**提交**：%s\n**签名**：debug 签名，可直接安装运行。\n**APK**：https://github.com/%s/releases/download/%s/%s\n' \
             "$CHANNEL" "$VERSION_NAME" "$VERSION_CODE" "${GITHUB_SHA:0:7}" \
             "$GITHUB_REPOSITORY" "$TAG" "$APK_NAME")
-          # 先按 tag 复用已有发行版：重跑或计数器重号时 POST /releases 会 400，
-          # 直接复用可以避免重复建发行版。
-          RID=$(curl -sS --max-time 60 "$API/releases/tags/$TAG?$AUTH" | jq -r '.id // empty')
-          if [ -z "$RID" ]; then
-            # Gitee 的发行版响应里没有 upload_url（和 GitHub 不同），附件必须走
-            # /releases/{release_id}/attach_files 这个接口，所以先拿 id。
-            RESP=$(curl -sS --max-time 90 -X POST "$API/releases" \
-              --data-urlencode "access_token=$GITEE_TOKEN" \
-              --data-urlencode "tag_name=$TAG" \
-              --data-urlencode "name=Happy Phone Agent $VERSION_NAME ($CHANNEL)" \
-              --data-urlencode "body=$BODY" \
-              --data-urlencode "target_commitish=nightly" \
-              --data-urlencode "prerelease=true")
-            RID=$(echo "$RESP" | jq -r '.id // empty')
-          fi
+          # 与 Publish GitHub Release 那一步共用同一套判据：只有服务端瞬时故障才重试。
+          # Gitee 不回 `HTTP 500:` 这种文本，所以把 curl 拿到的状态码拼成 `HTTP <code>`
+          # 再走同一段匹配，保证两边的「什么算可重试」是同一份定义。
+          retryable_release_error() {
+            case "$1" in
+              *"HTTP 5"*|*"HTTP 429"*|*timeout*|*"timed out"*|*"connection reset"*|*"Connection reset"*) return 0 ;;
+            esac
+            return 1
+          }
+          # 一次「按 tag 取发行版，取不到就建」的尝试。
+          # 返回 0 = 拿到 RID；非 0 = 失败，且把 `HTTP <code> <curl stderr><响应体>` 放进 GITEE_OUT
+          # 交给调用方判定这次失败可不可重试。
+          gitee_find_or_create_release() {
+            RID=""
+            RESP=""
+            GITEE_OUT=""
+            GITEE_CODE=$(curl -sS --max-time 60 -o "$GITEE_BODY_FILE" -w '%{http_code}' \
+              "$API/releases/tags/$TAG?$AUTH" 2>"$GITEE_ERR_FILE") || GITEE_CODE="000"
+            RESP=$(cat "$GITEE_BODY_FILE")
+            GITEE_ERR=$(cat "$GITEE_ERR_FILE")
+            # 先按 tag 复用已有发行版：重跑或计数器重号时 POST /releases 会 400，
+            # 直接复用可以避免重复建发行版。
+            RID=$(printf '%s' "$RESP" | jq -r '.id // empty' 2>/dev/null) || RID=""
+            if [ -z "$RID" ]; then
+              case "$GITEE_CODE" in
+                000|429|5??) GITEE_OUT="HTTP $GITEE_CODE 查询发行版失败：$GITEE_ERR$RESP"; return 1 ;;
+                401|403) GITEE_OUT="HTTP $GITEE_CODE 查询发行版被拒：$RESP"; return 1 ;;
+              esac
+              # Gitee 的发行版响应里没有 upload_url（和 GitHub 不同），附件必须走
+              # /releases/{release_id}/attach_files 这个接口，所以先拿 id。
+              GITEE_CODE=$(curl -sS --max-time 90 -X POST "$API/releases" \
+                --data-urlencode "access_token=$GITEE_TOKEN" \
+                --data-urlencode "tag_name=$TAG" \
+                --data-urlencode "name=Happy Phone Agent $VERSION_NAME ($CHANNEL)" \
+                --data-urlencode "body=$BODY" \
+                --data-urlencode "target_commitish=nightly" \
+                --data-urlencode "prerelease=true" \
+                -o "$GITEE_BODY_FILE" -w '%{http_code}' 2>"$GITEE_ERR_FILE") || GITEE_CODE="000"
+              RESP=$(cat "$GITEE_BODY_FILE")
+              GITEE_ERR=$(cat "$GITEE_ERR_FILE")
+              RID=$(printf '%s' "$RESP" | jq -r '.id // empty' 2>/dev/null) || RID=""
+            fi
+            if [ -n "$RID" ]; then
+              return 0
+            fi
+            GITEE_OUT="HTTP $GITEE_CODE 创建发行版失败：$GITEE_ERR$RESP"
+            return 1
+          }
+          GITEE_BODY_FILE=$(mktemp)
+          GITEE_ERR_FILE=$(mktemp)
+          GITEE_OUT=""
+          # 注解级别必须与退出码一致：这一步任何失败都仍然退让成 exit 0（Gitee 不是构建目标），
+          # 所以只出 ::warning，不出 ::error——绿跑配红色感叹号会让人不再相信红色。
+          # 可见性靠 title= 写清原因 + job summary 那一行，不靠升级注解级别。
+          for GITEE_ATTEMPT in 1 2 3; do
+            if gitee_find_or_create_release; then
+              break
+            fi
+            if ! retryable_release_error "$GITEE_OUT"; then
+              echo "::warning title=Gitee 发行版创建失败（不可重试）::tag=$TAG 第 $GITEE_ATTEMPT/3 次；Gitee 回的是确定性错误（4xx 或本地错误），重试无意义。上一次输出：$GITEE_OUT"
+              break
+            fi
+            if [ "$GITEE_ATTEMPT" -lt 3 ]; then
+              if [ "$GITEE_ATTEMPT" -eq 1 ]; then GITEE_DELAY=5; else GITEE_DELAY=15; fi
+              echo "::warning title=Gitee 发行版创建遇到瞬时错误::tag=$TAG 第 $GITEE_ATTEMPT/3 次失败，${GITEE_DELAY}s 后重试：$GITEE_OUT"
+              sleep "$GITEE_DELAY"
+            else
+              echo "::warning title=Gitee 发行版创建重试耗尽::tag=$TAG 共试 3 次仍失败（每次都是瞬时故障）。最后一次输出：$GITEE_OUT"
+            fi
+          done
           if [ -z "$RID" ]; then
             echo "::warning title=Gitee 发行版创建失败::tag=$TAG，响应=$RESP"
             echo "- ⚠️ Gitee 发行版 \`$TAG\` 创建失败，附件未上传（GitHub Release 不受影响）。" >> "$GITHUB_STEP_SUMMARY"

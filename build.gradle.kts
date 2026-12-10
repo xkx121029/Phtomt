@@ -28,6 +28,11 @@ plugins {
     alias(libs.plugins.rikka.refine) apply false
 }
 
+// 覆盖率闸门失败时的逐类诊断：实现放在 gradle/coverage-shame.gradle.kts。
+// :app / :data / :domain / :core:* / :feature:coding 各模块的 check*Coverage 共用这一份，
+// 少了它 feature:coding 在配置阶段就会报 "coverageShame does not exist"。
+apply(from = file("gradle/coverage-shame.gradle.kts"))
+
 // ---------------------------------------------------------------------------
 // 版本号：在 root 统一计算，:app 与 :provider 只读取同一个值。
 //

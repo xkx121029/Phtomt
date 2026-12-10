@@ -69,6 +69,25 @@ project(":core:perf").projectDir = file("core/perf")
 include(":data")
 project(":data").projectDir = file("data")
 
+// ---------------------------------------------------------------------------
+// Coding 模式整片切片：`:feature:coding`（agent 宿主 / 工作区 / 设备桥 / 编码环境 /
+// 预览 / 编辑器 Activity）及其依赖的 `:env-api` / `:env`。
+//
+// 这三块在 :app 侧已不再被引用（Coding 入口从 :app 移除），保留模块是为了不丢
+// 远端已有的实现与测试；它们各自独立编译，不参与 :app 的构建。
+// 注意：UI 设计层（原 `:ui:design`）没有保留——它已折回 :app 的 com.phoneagent.ui.*，
+// 再 include 会出现同名类两份。
+// ---------------------------------------------------------------------------
+include(":env-api")
+project(":env-api").projectDir = file("env-api")
+
+include(":env")
+project(":env").projectDir = file("env")
+
+include(":feature:coding")
+project(":feature:coding").projectDir = file("feature/coding")
+
+
 // 权限 Provider 应用：承载无障碍 / 内置 Shizuku / Termux 三条通道的独立 APK。
 // 主应用首次打开时引导安装（参考 Operit 的独立 Provider 方案），并通过 AIDL
 // （com.phoneagent.provider.IDeviceProvider）远程调用。Provider 构建产物作为

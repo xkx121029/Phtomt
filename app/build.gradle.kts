@@ -519,6 +519,10 @@ dependencies {
     implementation(project(":core:perf"))
     implementation(project(":data"))
 
+    // UI 设计层（主题令牌 / 共用组件 / 图标集）已折回 :app 的 com.phoneagent.ui.*，
+    // 不再单开 :ui:design 模块；Coding 模式在 :app 侧已移除，不依赖 :feature:coding。
+    // :feature:coding 与 :env/:env-api 仍保留为独立模块（见 settings.gradle.kts），
+    // 但它们不参与 :app 的编译，避免同一批类出现两份。
     // 端侧视觉离线兜底：ML Kit 中文 OCR（3B 模型未下载/推理失败时框选控件）
     implementation(libs.mlkit.text.chinese)
     implementation(libs.mlkit.common)
