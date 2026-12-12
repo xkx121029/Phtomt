@@ -27,8 +27,8 @@ import com.phoneagent.engine.execution.CapabilityManager
 import com.phoneagent.engine.execution.IntentResolver
 import com.phoneagent.engine.execution.IntentTranslator
 import com.phoneagent.engine.execution.VerifyRules
-import com.phoneagent.overlay.FloatingWindowService
-import com.phoneagent.overlay.AgentStatusStore
+import com.phoneagent.core.overlay.Overlays
+import com.phoneagent.core.state.AgentStatusStore
 import com.phoneagent.data.store.AiMemoryUpsert
 import com.phoneagent.data.store.AnomalyMemoryEngine
 import com.phoneagent.data.store.MemoryStore
@@ -271,7 +271,7 @@ class AgentEngine(
         onPageObserved = { snapshot, annotated -> pageMemoryRecorder.onPageObserved(snapshot, annotated) },
         pageMemoryHintFor = { snapshot, hit -> contextInjector.pageMemoryHintFor(snapshot, hit) },
         updatePageMarks = { hit ->
-            com.phoneagent.overlay.PageMarkOverlayService.update(appContext, hit?.hotspots.orEmpty())
+            Overlays.impl?.updatePageMarks(appContext, hit?.hotspots.orEmpty())
         },
         bumpSensitiveTakeover = { ++sensitiveTakeoverStreak },
         hooks = com.phoneagent.engine.loop.ObservationHooks(
@@ -376,7 +376,7 @@ class AgentEngine(
             awaitUserHint = { userGate.awaitUserHint() },
             pushThinking = { sent, delta -> uiBridge.pushThinking(sent, delta) },
             showDone = { text, status, reason ->
-                FloatingWindowService.showDone(buildOutcome(status, text, reason))
+                Overlays.impl?.showDone(buildOutcome(status, text, reason))
             },
             setAgentRunning = { running -> AgentAccessibilityService.agentRunning = running },
             addConversation = { role, content -> uiBridge.addConversation(role, content) },
@@ -475,7 +475,7 @@ class AgentEngine(
                     pendingTemplatePlan = activePlan
                     requestConfirmSaveTemplate()
                 } else {
-                    FloatingWindowService.showDone(buildOutcome(TaskStatus.SUCCESS, doneSummary))
+                    Overlays.impl?.showDone(buildOutcome(TaskStatus.SUCCESS, doneSummary))
                 }
             },
             distillMemories = { summary ->
@@ -910,9 +910,9 @@ class AgentEngine(
             failureKind = AgentState.FailureKind.UNKNOWN,
             retryingNote = "",
         )
-        FloatingWindowService.stop(appContext)
-        runCatching { com.phoneagent.overlay.CursorOverlayService.hide() }
-        runCatching { com.phoneagent.overlay.PageMarkOverlayService.hide() }
+        Overlays.impl?.stopFloating(appContext)
+        runCatching { Overlays.impl?.hideCursor() }
+        runCatching { Overlays.impl?.hidePageMarks() }
         // 副屏随任务生命周期收尾：残留的 overlay_display_devices 会让系统一直挂着一块黑屏
         scope.launch { releaseVirtualDisplay() }
     }
@@ -933,7 +933,7 @@ class AgentEngine(
         // 悬浮窗交互回调挂在引擎上而不是 ViewModel：引擎是单例、随进程存活，
         // 界面销毁后后台任务仍能在悬浮窗上点「停止 / 批准 / 澄清」。
         // 旧实现挂在 MainViewModel.init，onCleared 一清空，后台任务就再也收不到这些操作。
-        FloatingWindowService.onInteraction = { action, payload ->
+        Overlays.impl?.setInteractionHandler { action, payload ->
             when (action) {
                 "approve" -> approvePlan()
                 "cancel" -> cancelPlanning()
@@ -1015,7 +1015,7 @@ class AgentEngine(
         activePlan = null
         // 上一段对话残留的「批准计划 / 需要澄清」面板必须收掉：任务已被作废，
         // 留着按钮只会点了没反应
-        FloatingWindowService.interaction(null, null, null)
+        Overlays.impl?.interaction(null, null, null)
         uiBridge.log(AgentLog.Level.INFO, "已新建对话（上一段对话的上下文与视图已清空）")
     }
 
@@ -1279,8 +1279,8 @@ class AgentEngine(
             // 归属判定同 [finishTaskMemory]：停止协程后 finally 是异步跑的，
             // 用户若立刻发起新任务，旧任务的收尾不能把新任务的光标一并撤掉
             if (mem == null || mem.taskId == currentTaskId) {
-                runCatching { com.phoneagent.overlay.CursorOverlayService.hide() }
-        runCatching { com.phoneagent.overlay.PageMarkOverlayService.hide() }
+                runCatching { Overlays.impl?.hideCursor() }
+        runCatching { Overlays.impl?.hidePageMarks() }
             }
         }
     }
@@ -1480,7 +1480,7 @@ class AgentEngine(
             onFatal = { outcome ->
                 // 失败也走完成卡片：用户必须看到「为什么停」，而不是只在跑马灯上闪一下
                 runCatching {
-                    FloatingWindowService.showDone(
+                    Overlays.impl?.showDone(
                         buildOutcome(
                             TaskStatus.FAILED,
                             outcome.taskMemoryNote.ifBlank { outcome.reason },
@@ -1502,7 +1502,7 @@ class AgentEngine(
                 uiBridge.pushFloating("达到最大步数限制", "ERROR")
                 // 步数用尽不是链路故障：终态给 NOT_ACHIEVED，卡片说「未达成」而不是「失败」
                 runCatching {
-                    FloatingWindowService.showDone(
+                    Overlays.impl?.showDone(
                         buildOutcome(
                             TaskStatus.NOT_ACHIEVED,
                             "达到最大步数限制",
@@ -1941,7 +1941,7 @@ class AgentEngine(
                 structured = structuredOutputOf(settingsVal),
                 guided = guidedDecodingOf(settingsVal),
                 onRetry = { reason, waitMs ->
-                    FloatingWindowService.resetThinking()
+                    Overlays.impl?.resetThinking()
                     // 重试会重放文本，流式回显同步清零，避免界面叠加两遍
                     _decisionStream.value = ""
                     // 把「在等什么、等多久」透到状态条：否则用户只看到界面停住，以为卡死
@@ -2183,29 +2183,29 @@ class AgentEngine(
                 protocol = protocolOf(baseUrl, settingsVal),
             ).getOrNull()
         } ?: run {
-            FloatingWindowService.updateReviewText("审核超时或失败，沿用执行者「${intent.intent}」")
+            Overlays.impl?.updateReviewText("审核超时或失败，沿用执行者「${intent.intent}」")
             uiBridge.log(AgentLog.Level.WARN, "审核 AI 超时（${WATCHDOG_DECIDE_MS / 1000}s）或失败，降级放行执行者意图")
             return intent
         }
         val root = runCatching { json.parseToJsonElement(EngineRules.extractJsonObject(raw)).jsonObject }.getOrNull()
         if (root == null) {
-            FloatingWindowService.updateReviewText("审核结果解析失败，沿用执行者「${intent.intent}」")
+            Overlays.impl?.updateReviewText("审核结果解析失败，沿用执行者「${intent.intent}」")
             return intent
         }
         val pass = root["pass"]?.jsonPrimitive?.booleanOrNull ?: true
         if (pass) {
-            FloatingWindowService.updateReviewText("✓ 执行者「${intent.intent}」有页面依据，审核通过")
+            Overlays.impl?.updateReviewText("✓ 执行者「${intent.intent}」有页面依据，审核通过")
             return intent
         }
         val why = root["why"]?.jsonPrimitive?.content ?: "无理由"
-        FloatingWindowService.updateReviewText("✗ 执行者「${intent.intent}」被拒绝：$why")
+        Overlays.impl?.updateReviewText("✗ 执行者「${intent.intent}」被拒绝：$why")
         uiBridge.log(AgentLog.Level.WARN, "审核者拒绝：$why")
         // 审核者给出有证据的修正意图时采用；否则沿用原意图（由执行层兜底失败并注入反馈）
         val fix = root["freefix"]
         if (fix is kotlinx.serialization.json.JsonObject) {
             val correction = runCatching { json.decodeFromString<AgentIntent>(fix.toString()) }.getOrNull()
             if (correction != null) {
-                FloatingWindowService.updateReviewText("✗ 执行者「${intent.intent}」被拒绝：$why；采用修正「${correction.intent}」")
+                Overlays.impl?.updateReviewText("✗ 执行者「${intent.intent}」被拒绝：$why；采用修正「${correction.intent}」")
                 uiBridge.log(AgentLog.Level.WARN, "采用审核者修正意图：${correction.intent}")
                 return correction
             }
@@ -2573,7 +2573,7 @@ class AgentEngine(
             telemetry.emitSayEvent(title.ifBlank { "结果已经准备好，回 Agent 页看吧" }, "r$currentTaskId", step)
         }
         uiBridge.pushFloating(if (written != null) "已回到 Agent 页看结果" else "已回到 Agent 页", "THINKING")
-        com.phoneagent.ui.MainActivity.showAgentPage(appContext, showDocument = written != null)
+        com.phoneagent.core.entry.AppLaunch.showAgentPage(appContext, showDocument = written != null)
     }
 
     /**
@@ -2836,7 +2836,7 @@ class AgentEngine(
         uiBridge.clearFloatingQuery()
         if (!save) {
             // 用户选择不保存：直接显示完成动效
-            FloatingWindowService.showDone(buildOutcome(TaskStatus.SUCCESS, "任务完成"))
+            Overlays.impl?.showDone(buildOutcome(TaskStatus.SUCCESS, "任务完成"))
             return
         }
         scope.launch {
@@ -2850,10 +2850,10 @@ class AgentEngine(
                     ),
                 )
                 uiBridge.log(AgentLog.Level.INFO, "用户确认，模板已入库：$task")
-                FloatingWindowService.showDone(buildOutcome(TaskStatus.SUCCESS, "任务完成且已保存模板"))
+                Overlays.impl?.showDone(buildOutcome(TaskStatus.SUCCESS, "任务完成且已保存模板"))
             } catch (e: Exception) {
                 uiBridge.log(AgentLog.Level.WARN, "模板入库失败：${e.message}")
-                FloatingWindowService.showDone(buildOutcome(TaskStatus.SUCCESS, "任务完成"))
+                Overlays.impl?.showDone(buildOutcome(TaskStatus.SUCCESS, "任务完成"))
             }
         }
     }

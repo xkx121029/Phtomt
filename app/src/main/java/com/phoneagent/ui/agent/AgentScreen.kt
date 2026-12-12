@@ -52,7 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoneagent.domain.model.AgentState
-import com.phoneagent.overlay.OverlayDisplaySettings
+import com.phoneagent.data.prefs.OverlayDisplaySettings
 import com.phoneagent.domain.model.ClarificationOption
 import com.phoneagent.engine.PlanPhase
 import com.phoneagent.ui.MainViewModel

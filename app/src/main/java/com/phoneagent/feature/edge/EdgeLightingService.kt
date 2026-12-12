@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.IBinder
 import android.view.WindowManager
-import com.phoneagent.overlay.OverlayDisplaySettings
+import com.phoneagent.data.prefs.OverlayDisplaySettings
 import com.phoneagent.overlay.OverlayMotion
 
 /**

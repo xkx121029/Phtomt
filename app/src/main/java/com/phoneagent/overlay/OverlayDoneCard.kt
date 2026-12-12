@@ -5,7 +5,6 @@ package com.phoneagent.overlay
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
@@ -22,7 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.phoneagent.domain.model.TaskOutcome
 import com.phoneagent.domain.model.TaskStatus
-import com.phoneagent.ui.MainActivity
+import com.phoneagent.core.entry.AppLaunch
 
 /** 扩展函数里没有 `this@FloatingWindowService` 这个标签，嵌套 lambda 中靠 `self` 取回宿主服务 */
 private val FloatingWindowService.self: FloatingWindowService get() = this
@@ -512,11 +511,7 @@ internal fun FloatingWindowService.copyDoneResult() {
 /** 「打开 Agent」：回到 App 的会话页看完整过程；随后收起完成卡片 */
 internal fun FloatingWindowService.openAgentFromDone() {
     runCatching {
-        startActivity(
-            Intent(this, MainActivity::class.java).addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP,
-            ),
-        )
+        AppLaunch.openMain(this)
     }
     closeDoneCard()
 }

@@ -16,6 +16,10 @@ class PhoneAgentApp : Application() {
         super.onCreate()
         StartupTrace.mark("Application.onCreate 开始")
         appContext = this
+        // 状态总线：引擎/浮层推送任务状态，桌面 Widget 读同一份快照（core 层不自带 Context）
+        com.phoneagent.core.state.AgentStatusStore.attach(this)
+        // 浮层端口：设备层（截图 / 点击轨迹）只管调用能力，不依赖 overlay 的实现类
+        com.phoneagent.core.overlay.Overlays.install(com.phoneagent.overlay.AndroidOverlayPort)
         initKoin(this)
         StartupTrace.mark("Koin 容器注册完成")
         // 远程无障碍会话：注入 appContext，观察 Provider 绑定与无障碍连接状态

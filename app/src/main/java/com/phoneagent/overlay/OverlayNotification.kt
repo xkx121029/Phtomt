@@ -7,12 +7,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.ServiceCompat
 import com.phoneagent.R
-import com.phoneagent.ui.MainActivity
+import com.phoneagent.core.entry.AppLaunch
 
 internal fun FloatingWindowService.startForegroundCompat() {
     notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -22,7 +21,7 @@ internal fun FloatingWindowService.startForegroundCompat() {
         )
     }
     @Suppress("MaxLineLength")
-    val intent = Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP }
+    val intent = AppLaunch.mainIntent(this)
     val pi = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Notification.Builder(this, channelId)

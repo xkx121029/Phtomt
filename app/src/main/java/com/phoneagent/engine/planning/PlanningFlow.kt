@@ -319,7 +319,7 @@ internal class PlanningFlow(
             // 边思考边把增量内容实时显示到悬浮窗 + 通知。
             // 重试时同样把「在等什么」写进规划流：规划期没有步数进度，用户唯一的信号就是这段文本
             onRetry = { reason, waitMs ->
-                com.phoneagent.overlay.FloatingWindowService.resetThinking()
+                com.phoneagent.core.overlay.Overlays.impl?.resetThinking()
                 store.planStream.value = if (waitMs > 0) {
                     "（$reason，${(waitMs / 1000).coerceAtLeast(1)} 秒后重试…）"
                 } else {

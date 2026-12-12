@@ -7,6 +7,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
+import com.phoneagent.data.prefs.StepTextContent
+import com.phoneagent.data.prefs.StepTextPlacement
 import android.view.WindowInsets
 import android.view.WindowManager
 import com.phoneagent.core.window.OverlayWindowSpec

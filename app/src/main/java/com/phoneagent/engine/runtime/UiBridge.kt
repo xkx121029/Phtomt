@@ -5,7 +5,7 @@ import com.phoneagent.data.prefs.AppSettings
 import com.phoneagent.domain.model.AgentLog
 import com.phoneagent.domain.model.AgentMetrics
 import com.phoneagent.domain.model.ConversationMessage
-import com.phoneagent.overlay.FloatingWindowService
+import com.phoneagent.core.overlay.Overlays
 import kotlinx.coroutines.flow.first
 
 /**
@@ -25,19 +25,19 @@ internal class UiBridge(
     suspend fun maybeStartFloating() {
         val enabled = settings.settings.first().floatingWindowEnabled
         if (enabled && android.provider.Settings.canDrawOverlays(appContext)) {
-            runCatching { FloatingWindowService.start(appContext) }
+            runCatching { Overlays.impl?.startFloating(appContext) }
         }
         // 点击光标覆盖层：与悬浮窗同为可选视觉反馈，同样受悬浮窗权限约束
         val settingsVal = settings.settings.first()
         if (settingsVal.cursorOverlayEnabled && android.provider.Settings.canDrawOverlays(appContext)) {
-            runCatching { com.phoneagent.overlay.CursorOverlayService.show(appContext, settingsVal.cursorClickSync) }
+            runCatching { Overlays.impl?.showCursor(appContext, settingsVal.cursorClickSync) }
         }
     }
 
     /** 实时推送进度到悬浮窗 */
     fun pushFloating(status: String, phase: String) {
         val s = store.state.value
-        FloatingWindowService.update(
+        Overlays.impl?.updateFloating(
             status = status,
             task = s.task ?: "Happy Agent",
             reasoning = s.lastAction?.reasoning ?: s.message ?: status,
@@ -49,19 +49,19 @@ internal class UiBridge(
 
     /** 实时推送 AI 思考（发送给 AI 的内容 + 流式返回的内容）到悬浮窗，并同步更新通知 */
     fun pushThinking(sent: String? = null, delta: String? = null) {
-        FloatingWindowService.updateThinking(sent = sent, delta = delta)
+        Overlays.impl?.updateThinking(sent = sent, delta = delta)
     }
 
     /** 显示悬浮窗交互面板（批准/澄清/指导），用户可窗内直接操作 */
     fun showFloatingInteraction(type: String, title: String, content: String, options: List<String>? = null) {
-        FloatingWindowService.interaction(type, title, content, options)
+        Overlays.impl?.interaction(type, title, content, options)
     }
 
     /** 清空悬浮窗中的提问内容 */
     fun clearFloatingQuery() {
-        FloatingWindowService.interaction(null, null, null)
+        Overlays.impl?.interaction(null, null, null)
         val s = store.state.value
-        FloatingWindowService.update(
+        Overlays.impl?.updateFloating(
             status = s.message ?: "执行中",
             task = s.task ?: "Happy Agent",
             reasoning = s.lastAction?.reasoning ?: s.message ?: "执行中",

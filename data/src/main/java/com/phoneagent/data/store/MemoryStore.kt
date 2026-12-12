@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.phoneagent.domain.model.PageMemoryHotspot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,18 +63,6 @@ data class AiMemoryEntry(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val lastUsedAt: Long = 0L,
-)
-
-/**
- * 页面记忆热点：任务执行中记忆下来的可点击控件。
- * 坐标用 ratio（0~1 相对屏幕比例）而非像素：旋转/换分辨率后标记仍落在原控件附近。
- */
-@Serializable
-data class PageMemoryHotspot(
-    val label: String,
-    val semanticId: String = "",
-    val ratioX: Float,
-    val ratioY: Float,
 )
 
 /**

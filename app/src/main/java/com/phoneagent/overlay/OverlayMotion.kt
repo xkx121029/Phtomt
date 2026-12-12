@@ -2,11 +2,7 @@ package com.phoneagent.overlay
 
 import android.view.View
 import android.view.animation.PathInterpolator
-import com.phoneagent.ui.theme.DurationFast
-import com.phoneagent.ui.theme.DurationNormal
-import com.phoneagent.ui.theme.DurationPulse
-import com.phoneagent.ui.theme.DurationSlow
-import com.phoneagent.ui.theme.PressScale
+import com.phoneagent.core.design.MotionTokens
 
 /**
  * 浮层动效令牌：时长、曲线、位移距离的唯一出处。
@@ -22,25 +18,25 @@ import com.phoneagent.ui.theme.PressScale
  * - 循环动效（呼吸点 / 边缘光）走 [PulseMs]，与 App 内骨架屏同一个节拍；
  * - 按压反馈**在 ACTION_DOWN 当帧**给出（[pressDown] 直接改 scale，不起动画），
  *   抬手才走 [ReleaseMs] 的回弹。等系统 ripple 会有一次跨帧延迟，手指已经抬起才看到按下态。
- * - 时长只引用 `ui/theme/Motion` 的常量，这里不再出现 160/200/280/400 这类字面值。
+ * - 时长只引用 `core/design/MotionTokens` 的常量，这里不再出现 160/200/280/400 这类字面值。
  */
 object OverlayMotion {
 
     // ---- 时长（毫秒）----
     /** 入场：普通面板（200ms，与 App 内 Modal 一致） */
-    const val EnterMs = DurationNormal
+    const val EnterMs = MotionTokens.Normal
 
     /** 退场：比入场快一档，离开不需要被看清 */
-    const val ExitMs = DurationFast
+    const val ExitMs = MotionTokens.Fast
 
     /** 强调入场：完成卡片这类"压轴"面板（280ms） */
-    const val EmphasisMs = DurationSlow
+    const val EmphasisMs = MotionTokens.Slow
 
     /** 循环动效周期（呼吸点 / 边缘光脉冲） */
-    const val PulseMs = DurationPulse
+    const val PulseMs = MotionTokens.Pulse
 
     /** 按压回弹时长；按下本身是 0ms（当帧生效） */
-    const val ReleaseMs = DurationFast
+    const val ReleaseMs = MotionTokens.Fast
 
     // ---- 位移（dp）----
     /** 入场起点：位于目标位置下方 12dp，向上走进位 */
@@ -61,7 +57,7 @@ object OverlayMotion {
 
     // ---- 按压 ----
     /** 按下缩放比例（与 App 按钮同一档） */
-    const val PressedScale = PressScale
+    const val PressedScale = MotionTokens.PressScale
 
     /** 按下当帧直接落位：不起动画，避免"手指按下 → 等一帧 → 才看到反馈" */
     fun pressDown(view: View) {

@@ -3,7 +3,6 @@
 package com.phoneagent.feature.browser
 
 import android.content.Context
-import android.content.Intent
 import android.webkit.WebView
 import com.phoneagent.core.AgentBudgets
 import com.phoneagent.core.log.AppLog
@@ -11,7 +10,7 @@ import android.os.SystemClock
 import com.phoneagent.feature.browser.script.NavScripts
 import com.phoneagent.feature.browser.script.ReadScript
 import com.phoneagent.feature.browser.script.InteractScripts
-import com.phoneagent.ui.MainActivity
+import com.phoneagent.core.entry.AppLaunch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -183,14 +182,7 @@ object BrowserBridge {
         loadWaiter = waiter
         val started = runCatching {
             ctx.startActivity(
-                Intent(ctx, MainActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
-                    )
-                    putExtra(EXTRA_BROWSE, true)
-                },
+                AppLaunch.mainIntent(ctx).apply { putExtra(EXTRA_BROWSE, true) },
             )
         }.isSuccess
         if (!started) {

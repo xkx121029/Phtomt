@@ -94,7 +94,7 @@ import com.phoneagent.core.log.AppLog
 import com.phoneagent.core.perf.StartupTrace
 import com.phoneagent.device.provider.ProviderManager
 import com.phoneagent.feature.edge.EdgeLightingService
-import com.phoneagent.overlay.OverlayDisplaySettings
+import com.phoneagent.data.prefs.OverlayDisplaySettings
 import com.phoneagent.ui.agent.AgentScreen
 import com.phoneagent.ui.agent.DocViewerScreen
 import com.phoneagent.ui.agent.MarkdownReaderScreen
@@ -137,16 +137,17 @@ import com.phoneagent.ui.workbench.WorkbenchScreen
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.koin.androidx.compose.koinViewModel
+import com.phoneagent.core.entry.AppLaunch
 import com.phoneagent.ui.icons.AppIcons
 
 class MainActivity : ComponentActivity() {
 
     companion object {
-        /** 引擎要求把用户引导回 Agent 页（AI 的 show_agent 意图） */
-        const val EXTRA_AGENT_PAGE = "com.phoneagent.extra.AGENT_PAGE"
+        /** 引擎要求把用户引导回 Agent 页（AI 的 show_agent 意图）；键名唯一来源在 [AppLaunch] */
+        const val EXTRA_AGENT_PAGE = AppLaunch.EXTRA_AGENT_PAGE
 
         /** 引导回来的同时是否全屏展示 AI 生成的内容 */
-        const val EXTRA_AGENT_DOC = "com.phoneagent.extra.AGENT_DOC"
+        const val EXTRA_AGENT_DOC = AppLaunch.EXTRA_AGENT_DOC
 
         /**
          * 把 App 拉到前台并切到 Agent 页，供引擎（AI 的 show_agent 意图）调用。
@@ -156,20 +157,8 @@ class MainActivity : ComponentActivity() {
          * @param showDocument 是否顺带全屏展示 AI 生成的内容（无内容时界面自行忽略）
          */
         fun showAgentPage(context: android.content.Context, showDocument: Boolean) {
-            val started = runCatching {
-                context.startActivity(
-                    Intent(context, MainActivity::class.java).apply {
-                        addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP,
-                        )
-                        putExtra(EXTRA_AGENT_PAGE, true)
-                        putExtra(EXTRA_AGENT_DOC, showDocument)
-                    },
-                )
-            }.isSuccess
-            if (!started) AppLog.w("MainActivity", "拉起 Agent 页失败（系统可能限制了后台启动）")
+            // 启动意图与键名都由 core.entry 提供：engine / overlay 不该反向依赖本界面
+            AppLaunch.showAgentPage(context, showDocument)
         }
     }
 

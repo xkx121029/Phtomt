@@ -4,10 +4,10 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
-import android.content.Intent
 import android.widget.RemoteViews
 import com.phoneagent.R
-import com.phoneagent.ui.MainActivity
+import com.phoneagent.core.entry.AppLaunch
+import com.phoneagent.core.state.AgentStatusStore
 
 /**
  * 桌面 Widget：显示当前任务状态（任务名 + 阶段/状态一句话 + 步数）。
@@ -39,7 +39,7 @@ class AgentStatusWidgetProvider : AppWidgetProvider() {
         val open = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java),
+            AppLaunch.mainIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         views.setOnClickPendingIntent(R.id.widget_root, open)

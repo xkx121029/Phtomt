@@ -1,4 +1,4 @@
-package com.phoneagent.overlay
+package com.phoneagent.data.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -48,6 +48,9 @@ enum class StepTextPlacement(val value: String) {
  * 存储：独立文件 `overlay_display`，两个键分别是 [KEY_STEP_TEXT_PLACEMENT]（字符串）与
  * [KEY_EDGE_LIGHTING_ENABLED]（布尔）。用独立文件而不是塞进 `AppSettings`，
  * 是为了让浮层线的读写不依赖其他线的偏好模型（那边正在并发改动）。
+ *
+ * 放在 `:data` 而不是 `:overlay`：这些是持久化偏好，ui / feature / overlay / engine 四方都要读，
+ * 下沉后谁都不必为了一个键去依赖 Android 原生浮层实现。
  */
 object OverlayDisplaySettings {
 
@@ -127,7 +130,7 @@ object OverlayDisplaySettings {
 /**
  * 任务卡状态行的文案拼装（纯函数，可在 JVM 单测里钉住）。
  *
- * 拆出来的原因：显示位置切换时要"就地重绘"而不是等下一次 [FloatingWindowService.updateStatus]，
+ * 拆出来的原因：显示位置切换时要"就地重绘"而不是等下一次 FloatingWindowService.updateStatus，
  * 同一个拼装规则被两处调用，必须只有一份实现。
  */
 object StepTextContent {

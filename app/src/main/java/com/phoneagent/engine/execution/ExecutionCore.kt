@@ -925,11 +925,11 @@ internal class ExecutionCore(
     private suspend fun triggerCursorForShell(resolved: String) {
         when (val motion = ShellCommands.parseMotion(resolved)) {
             is Motion.Tap ->
-                com.phoneagent.overlay.CursorOverlayService.point(motion.x, motion.y)
+                com.phoneagent.core.overlay.Overlays.impl?.cursorPoint(motion.x, motion.y)
             is Motion.LongPress ->
-                com.phoneagent.overlay.CursorOverlayService.longPress(motion.x, motion.y, motion.holdMs)
+                com.phoneagent.core.overlay.Overlays.impl?.cursorLongPress(motion.x, motion.y, motion.holdMs)
             is Motion.Swipe ->
-                com.phoneagent.overlay.CursorOverlayService.swipe(
+                com.phoneagent.core.overlay.Overlays.impl?.cursorSwipe(
                     motion.x1, motion.y1, motion.x2, motion.y2, motion.durationMs,
                 )
             null -> Unit

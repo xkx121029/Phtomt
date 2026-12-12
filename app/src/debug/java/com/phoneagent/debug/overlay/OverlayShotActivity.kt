@@ -7,8 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import com.phoneagent.feature.edge.EdgeLightingService
 import com.phoneagent.overlay.FloatingWindowService
-import com.phoneagent.overlay.OverlayDisplaySettings
-import com.phoneagent.overlay.StepTextPlacement
+import com.phoneagent.data.prefs.OverlayDisplaySettings
+import com.phoneagent.data.prefs.StepTextPlacement
 
 /**
  * debug-only 浮层回归入口（不合并进 release 包）。

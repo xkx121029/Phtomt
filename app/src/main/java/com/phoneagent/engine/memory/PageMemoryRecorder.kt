@@ -3,7 +3,7 @@ package com.phoneagent.engine.memory
 import com.phoneagent.core.security.DataSanitizer
 import com.phoneagent.core.security.SensitivePageDetector
 import com.phoneagent.data.store.PageMemoryStore
-import com.phoneagent.data.store.PageMemoryHotspot
+import com.phoneagent.domain.model.PageMemoryHotspot
 import com.phoneagent.data.store.PageMemoryEntry
 import com.phoneagent.data.store.PageMemoryOps
 import com.phoneagent.data.store.PageShapeNode

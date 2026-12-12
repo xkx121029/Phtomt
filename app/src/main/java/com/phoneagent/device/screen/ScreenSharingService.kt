@@ -21,9 +21,9 @@ import android.os.HandlerThread
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.phoneagent.core.entry.AppLaunch
 import com.phoneagent.core.log.AppLog
-import com.phoneagent.overlay.FloatingWindowService
-import com.phoneagent.ui.MainActivity
+import com.phoneagent.core.overlay.Overlays
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -201,23 +201,17 @@ class ScreenSharingService : Service() {
      * 返回独立拷贝（锁内完成），调用方可安全读像素，不受捕获线程回收影响。
      */
     fun captureFrame(): Bitmap? = synchronized(captureLock) {
-        val hasOverlay = FloatingWindowService.setVisible(false)
-        // 点击光标与悬浮窗同进同出，否则圆点会被截进画面污染 AI 读屏
-        val hasCursor = com.phoneagent.overlay.CursorOverlayService.setVisible(false)
-        // 页面记忆标记同样只是给人看的覆盖物，截图时一并隐藏
-        val hasMarks = com.phoneagent.overlay.PageMarkOverlayService.setVisible(false)
+        val guard = Overlays.impl?.hideForCapture() ?: 0
         try {
-            // 光标也是叠在画面上的覆盖物：只藏了光标时同样要等「干净」的新帧
-            if (hasOverlay || hasCursor || hasMarks) waitForCleanFrame(frameSeq, 250)
+            // 只藏了光标/标记时同样要等「干净」的新帧
+            if (guard != 0) waitForCleanFrame(frameSeq, 250)
             synchronized(frameLock) {
                 val f = latestFrame ?: return@synchronized null
                 if (f.isRecycled) null else f.copy(Bitmap.Config.ARGB_8888, false)
             }
         } finally {
             // 只恢复本次确实隐藏过的窗口：没藏过时恢复会把用户手动收起的面板误弹回来
-            if (hasOverlay) FloatingWindowService.setVisible(true)
-            if (hasCursor) com.phoneagent.overlay.CursorOverlayService.setVisible(true)
-            if (hasMarks) com.phoneagent.overlay.PageMarkOverlayService.setVisible(true)
+            Overlays.impl?.restoreAfterCapture(guard)
         }
     }
 
@@ -286,7 +280,7 @@ class ScreenSharingService : Service() {
         val contentIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            AppLaunch.mainIntent(this),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)

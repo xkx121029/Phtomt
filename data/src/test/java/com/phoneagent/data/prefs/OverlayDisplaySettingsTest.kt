@@ -1,4 +1,4 @@
-package com.phoneagent.overlay
+package com.phoneagent.data.prefs
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

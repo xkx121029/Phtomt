@@ -1,5 +1,6 @@
 package com.phoneagent.data.store
 
+import com.phoneagent.domain.model.PageMemoryHotspot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals

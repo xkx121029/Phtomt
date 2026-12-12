@@ -4,8 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import androidx.compose.ui.graphics.toArgb
-import com.phoneagent.ui.theme.DarkAppColors
-import com.phoneagent.ui.theme.LightAppColors
+import com.phoneagent.core.design.DesignTokens
 
 /**
  * 悬浮窗 UI 设计令牌（Material 3 Expressive 质感，原生 View 实现）。
@@ -43,9 +42,9 @@ object FloatingUi {
     const val RADIUS_CHIP = 12f       // 状态卡头部的 26dp 小徽章（小尺寸下 12 已接近整圆）
     const val RADIUS_PILL = 999f      // 胶囊：出口按钮 / 徽章 —— 全圆，不参与上面的层级
 
-    // 窗口底色：直接取自 ui/theme 的主题色板（同一模块，直接引用），
+    // 窗口底色：取自 core/design 的共享设计令牌（与 ui/theme 主题色板同源），
     // 不再手抄十六进制——改主题时悬浮窗自动跟着变，不会一边改了另一边还是老颜色
-    val BRAND: Int = LightAppColors.brand.toArgb()              // 品牌主色
+    val BRAND: Int = DesignTokens.Brand.toArgb()              // 品牌主色
     val BRAND_DEEP: Int = 0xFF0A5F4E.toInt()                    // 深一档：按下态 / 细描边
 
     // 任务卡片底色：品牌色 85% 不透明度（0xD9）。
@@ -54,7 +53,7 @@ object FloatingUi {
     val BRAND_GLASS: Int = (0xD9 shl 24) or (BRAND and 0xFFFFFF)
     /** 玻璃收边的细描边：只在浅色底图上才看得出来 */
     const val GLASS_EDGE = 0x2EFFFFFF.toInt()
-    val ON_BRAND: Int = LightAppColors.onBrand.toArgb()         // 主题色底上的主文字
+    val ON_BRAND: Int = DesignTokens.OnBrand.toArgb()         // 主题色底上的主文字
     const val ON_BRAND_SECONDARY = 0xFFC6E8DD.toInt()
     const val ON_BRAND_TERTIARY = 0xFF93C7B8.toInt()
     /** 主题色底上的状态层：只做层次，不改变窗口整体不透明度 */
@@ -64,25 +63,25 @@ object FloatingUi {
     // 内层卡片底色（AI 详情 / 交互 / 完成）：暖纸白实色，与 App 主体底色一致。
     // 浅底上一律用「实色 + 发丝描边」做层次，不再叠半透明黑（0x0F000000 那种）——
     // 叠层会让表面变成半透明，坐在别的 App 画面上时底色透出来，读起来脏
-    val PANEL: Int = LightAppColors.surfaceBase.toArgb()
-    val PANEL_SUNKEN: Int = LightAppColors.surfaceSunken.toArgb()
+    val PANEL: Int = DesignTokens.SurfaceBase.toArgb()
+    val PANEL_SUNKEN: Int = DesignTokens.SurfaceSunken.toArgb()
     /** 浅底上的发丝描边：替代半透明叠层做层次，保证表面全不透明 */
     const val PANEL_EDGE = 0x141A1D1B.toInt()
 
     // 深色主题下的一整套对应色：内层卡片从暖纸白翻成近黑，文字同步翻白。
-    // 取值直接取 ui/theme 的 DarkAppColors（surfaceBase / surfaceSunken / onSurfaceBase …），
+    // 取值直接取 core/design 的 DesignTokens（surfaceBase / surfaceSunken / onSurfaceBase …），
     // 这样悬浮窗与 App 在同一个系统开关下呈现的是同一套黑白
-    val PANEL_DARK: Int = DarkAppColors.surfaceBase.toArgb()
-    val PANEL_SUNKEN_DARK: Int = DarkAppColors.surfaceSunken.toArgb()
+    val PANEL_DARK: Int = DesignTokens.SurfaceBaseDark.toArgb()
+    val PANEL_SUNKEN_DARK: Int = DesignTokens.SurfaceSunkenDark.toArgb()
     /** 深底上的发丝描边：与浅色的 8% 黑同强度，换成 8% 白 */
     const val PANEL_EDGE_DARK = 0x14FFFFFF.toInt()
-    val TEXT_PRIMARY_DARK: Int = DarkAppColors.onSurfaceBase.toArgb()
-    val TEXT_SECONDARY_DARK: Int = DarkAppColors.onSurfaceRaised.toArgb()
-    val TEXT_TERTIARY_DARK: Int = DarkAppColors.outlineStrong.toArgb()
-    // 深色主题下的主色：与 DarkAppColors 同为「流萤青」，且底/字关系随之翻转
+    val TEXT_PRIMARY_DARK: Int = DesignTokens.OnSurfaceBaseDark.toArgb()
+    val TEXT_SECONDARY_DARK: Int = DesignTokens.OnSurfaceRaisedDark.toArgb()
+    val TEXT_TERTIARY_DARK: Int = DesignTokens.OutlineStrongDark.toArgb()
+    // 深色主题下的主色：与 DesignTokens.BrandDark 同为「流萤青」，且底/字关系随之翻转
     // （深色下主色是亮青、压在上面的字是深墨）—— 深绿 #0E7C66 画在近黑面板上会糊掉
-    val BRAND_DARK: Int = DarkAppColors.brand.toArgb()
-    val ON_BRAND_DARK: Int = DarkAppColors.onBrand.toArgb()
+    val BRAND_DARK: Int = DesignTokens.BrandDark.toArgb()
+    val ON_BRAND_DARK: Int = DesignTokens.OnBrandDark.toArgb()
 
     /**
      * 悬浮窗当前该用哪一套「黑 / 白」。
@@ -143,13 +142,13 @@ object FloatingUi {
         }
     }
 
-    // 文字（画在暖纸白内层卡片上），与主题的 onSurfaceBase / onSurfaceRaised / emptyStateText 同源
-    val TEXT_PRIMARY: Int = LightAppColors.onSurfaceBase.toArgb()
-    val TEXT_SECONDARY: Int = LightAppColors.onSurfaceRaised.toArgb()
-    val TEXT_TERTIARY: Int = LightAppColors.emptyStateText.toArgb()
+    // 文字（画在暖纸白内层卡片上），与 core/design 令牌的 onSurfaceBase / onSurfaceRaised / emptyStateText 同源
+    val TEXT_PRIMARY: Int = DesignTokens.OnSurfaceBase.toArgb()
+    val TEXT_SECONDARY: Int = DesignTokens.OnSurfaceRaised.toArgb()
+    val TEXT_TERTIARY: Int = DesignTokens.EmptyStateText.toArgb()
 
     // 暖色辅色（与主题调色板一致），用于「助手」徽章
-    val ACCENT_WARM: Int = LightAppColors.accentWarm.toArgb()
+    val ACCENT_WARM: Int = DesignTokens.AccentWarm.toArgb()
 
     /**
      * 阶段配色：底色 / 文字色 / 光晕色 / 光晕强度。

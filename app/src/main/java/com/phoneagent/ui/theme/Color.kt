@@ -6,6 +6,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.phoneagent.core.design.DesignTokens
 
 /**
  * 语义颜色令牌。
@@ -98,11 +99,11 @@ data class AppColors(
 
 /** 浅色（默认）：暖纸白底 + 玄青主色 */
 val LightAppColors = AppColors(
-    brand = Color(0xFF0E7C66),
-    onBrand = Color(0xFFFFFFFF),
+    brand = DesignTokens.Brand,
+    onBrand = DesignTokens.OnBrand,
     brandContainer = Color(0xFFCFEDE3),
     onBrandContainer = Color(0xFF033A2F),
-    accentWarm = Color(0xFFB4632A),
+    accentWarm = DesignTokens.AccentWarm,
     onAccentWarm = Color(0xFFFFFFFF),
     accentWarmContainer = Color(0xFFF7E3D2),
     onAccentWarmContainer = Color(0xFF4A2410),
@@ -110,11 +111,11 @@ val LightAppColors = AppColors(
     onAccentCool = Color(0xFFFFFFFF),
     accentCoolContainer = Color(0xFFDCEAF3),
     onAccentCoolContainer = Color(0xFF17384C),
-    surfaceBase = Color(0xFFF7F6F3),
-    onSurfaceBase = Color(0xFF1A1D1B),
+    surfaceBase = DesignTokens.SurfaceBase,
+    onSurfaceBase = DesignTokens.OnSurfaceBase,
     surfaceRaised = Color(0xFFEDEFEA),
-    onSurfaceRaised = Color(0xFF4B514C),
-    surfaceSunken = Color(0xFFE3E6E0),
+    onSurfaceRaised = DesignTokens.OnSurfaceRaised,
+    surfaceSunken = DesignTokens.SurfaceSunken,
     outlineStrong = Color(0xFF6E756E),
     outlineSoft = Color(0xFFC9CEC6),
     error = Color(0xFFC4463C),
@@ -142,7 +143,7 @@ val LightAppColors = AppColors(
     phoneCameraHole = Color(0xFFB9BEB6),
     phoneCameraHoleIdle = Color(0xFFA9AEA6),
     emptyStateIcon = Color(0xFFB4BAB3),
-    emptyStateText = Color(0xFF838A83),
+    emptyStateText = DesignTokens.EmptyStateText,
     runningIndicator = Color(0xFF1F7A55),
     // 磨砂浓淡：从 0xA0（63%）压到 0x87（53%）——玻璃面更透，模糊内容更容易看出来；
     // 再低文字可读性开始受影响，浅色底到 0x78 附近就是下限
@@ -157,8 +158,8 @@ val LightAppColors = AppColors(
 
 /** 深色：深墨底 + 流萤青主色 */
 val DarkAppColors = AppColors(
-    brand = Color(0xFF5FD9B4),
-    onBrand = Color(0xFF04302A),
+    brand = DesignTokens.BrandDark,
+    onBrand = DesignTokens.OnBrandDark,
     brandContainer = Color(0xFF17453A),
     onBrandContainer = Color(0xFFA8EBD6),
     accentWarm = Color(0xFFF0A868),
@@ -169,12 +170,12 @@ val DarkAppColors = AppColors(
     onAccentCool = Color(0xFF0E2A3A),
     accentCoolContainer = Color(0xFF1E3B4C),
     onAccentCoolContainer = Color(0xFFCBE4F2),
-    surfaceBase = Color(0xFF121513),
-    onSurfaceBase = Color(0xFFE8EAE6),
+    surfaceBase = DesignTokens.SurfaceBaseDark,
+    onSurfaceBase = DesignTokens.OnSurfaceBaseDark,
     surfaceRaised = Color(0xFF1B1F1C),
-    onSurfaceRaised = Color(0xFFB7BDB6),
-    surfaceSunken = Color(0xFF0C0F0D),
-    outlineStrong = Color(0xFF8B928A),
+    onSurfaceRaised = DesignTokens.OnSurfaceRaisedDark,
+    surfaceSunken = DesignTokens.SurfaceSunkenDark,
+    outlineStrong = DesignTokens.OutlineStrongDark,
     outlineSoft = Color(0xFF3A403A),
     error = Color(0xFFFF9A90),
     onError = Color(0xFF4A0F09),

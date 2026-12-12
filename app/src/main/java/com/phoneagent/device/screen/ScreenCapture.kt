@@ -1,8 +1,8 @@
 package com.phoneagent.device.screen
 
 import android.graphics.Bitmap
+import com.phoneagent.core.overlay.Overlays
 import com.phoneagent.device.a11y.AgentAccessibilityService
-import com.phoneagent.overlay.FloatingWindowService
 
 /**
  * 屏幕截图统一入口。
@@ -25,15 +25,11 @@ object ScreenCapture {
         val a11y = AgentAccessibilityService.instance
         if (a11y?.canScreenshot() == true) {
             // 无障碍截图路径需自行隐藏悬浮窗 + 点击光标 + 页面记忆标记（避免它们被截进画面污染 AI 读屏）
-            val had = FloatingWindowService.setVisible(false)
-            val hadCursor = com.phoneagent.overlay.CursorOverlayService.setVisible(false)
-            val hadMarks = com.phoneagent.overlay.PageMarkOverlayService.setVisible(false)
+            val guard = Overlays.impl?.hideForCapture() ?: 0
             return try {
                 a11y.takeScreenshotBitmap()
             } finally {
-                runCatching { if (had) FloatingWindowService.setVisible(true) }
-                runCatching { if (hadCursor) com.phoneagent.overlay.CursorOverlayService.setVisible(true) }
-                runCatching { if (hadMarks) com.phoneagent.overlay.PageMarkOverlayService.setVisible(true) }
+                Overlays.impl?.restoreAfterCapture(guard)
             }
         }
         // MediaProjection 路径自带头部隐藏悬浮窗 + 等新帧 + 恢复

@@ -30,8 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.phoneagent.feature.edge.EdgeLightingService
-import com.phoneagent.overlay.OverlayDisplaySettings
-import com.phoneagent.overlay.StepTextPlacement
+import com.phoneagent.data.prefs.OverlayDisplaySettings
+import com.phoneagent.data.prefs.StepTextPlacement
 import com.phoneagent.ui.components.AppSurfaceMuted
 import com.phoneagent.ui.components.LocalNavClearance
 import com.phoneagent.ui.theme.AppTheme

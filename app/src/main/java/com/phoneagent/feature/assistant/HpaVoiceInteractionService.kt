@@ -10,7 +10,7 @@ import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import android.content.Intent
 import android.view.View
-import com.phoneagent.ui.MainActivity
+import com.phoneagent.core.entry.AppLaunch
 
 /**
  * 数字助理入口三件套：注册为系统默认助理后，长按电源键/边缘手势唤起 HPA。
@@ -46,15 +46,7 @@ class HpaVoiceInteractionSession(service: VoiceInteractionSessionService) :
         // 带用户回 Agent 页：助理唤起的落点永远是输入框（电源键长按 → 说话/打字 → 开任务）
         // VoiceInteractionSession 不是 Context，统一经 applicationContext 发起
         val ctx = context.applicationContext
-        ctx.startActivity(
-            Intent(ctx, MainActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP,
-                )
-            },
-        )
+        AppLaunch.openMain(ctx)
         // 什么都不展示的透明会话没有存在意义，收掉自己，避免占住系统助理窗口
         finish()
     }

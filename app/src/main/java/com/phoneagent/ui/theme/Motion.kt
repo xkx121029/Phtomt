@@ -8,6 +8,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.SpringSpec
+import com.phoneagent.core.design.MotionTokens
 
 /**
  * Motion tokens based on emilkowalski/skills design engineering principles.
@@ -43,13 +44,13 @@ val EaseFastOut = FastOutLinearInEasing
 const val DurationInstant = 100
 
 /** Small UI elements (tooltips, badges, icon transitions) */
-const val DurationFast = 160
+const val DurationFast = MotionTokens.Fast
 
 /** Standard UI (dropdowns, selects, card transitions) */
-const val DurationNormal = 200
+const val DurationNormal = MotionTokens.Normal
 
 /** Large UI (modals, drawers, screen transitions) — never exceed 300ms for responsiveness */
-const val DurationSlow = 280
+const val DurationSlow = MotionTokens.Slow
 
 /** Emphasis (celebrations, onboarding) — can be longer, but still restrained */
 const val DurationEmphasis = 400
@@ -60,7 +61,7 @@ const val DurationEmphasis = 400
  * 循环动画不是"过渡"，不套用 100/160/200/280 那套一次性时长；单独给一个慢拍，
  * 全站所有"呼吸"才是同一口气（原先 800/900 两三种节拍混用，并排出现时会互相打架）。
  */
-const val DurationPulse = 900
+const val DurationPulse = MotionTokens.Pulse
 
 // --- Animation Decision Framework ---
 //
@@ -126,7 +127,7 @@ const val StaggerIntervalMs = 45
  * 都引用它，避免同一个手感在各处各写一个魔数（改一处漏三处）。
  * 依据 emilkowalski/skills：按钮按下必须给即时反馈，缩放在 pointer-down 发生，不做回弹。
  */
-const val PressScale = 0.97f
+const val PressScale = MotionTokens.PressScale
 
 /**
  * 全局按压底色浓度：按下即整块铺上内容色 12% 的平涂，抬手立刻撤掉。

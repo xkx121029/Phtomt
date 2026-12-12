@@ -11,7 +11,7 @@ import com.phoneagent.domain.rules.GestureBudget
 import com.phoneagent.provider.A11ySelector
 import com.phoneagent.provider.ActionResult
 import com.phoneagent.provider.IDeviceProvider
-import com.phoneagent.overlay.CursorOverlayService
+import com.phoneagent.core.overlay.Overlays
 import kotlinx.coroutines.delay
 
 /**
@@ -85,7 +85,7 @@ data class NodeHit(
  * 公开名称与签名保持与迁移前一致，内部全部改为经 [ProviderManager] 调 IDeviceProvider：
  * 点击/滑动/节点操作/全局键/输入/启动应用/打开链接/语音助手都映射到 AIDL 同名方法。
  * 光标绘制仍留在主应用：Provider 在 ActionResult 里回传真实落点中心（画在 Provider 进程里没有意义），
- * 本类按原实现继续调用 [CursorOverlayService] 的 point/longPress/swipe。
+ * 本类按原实现继续调用 [Overlays] 端口的 point/longPress/swipe（实现在 overlay，见 AndroidOverlayPort）。
  */
 class ActionExecutor(
     private val service: AgentAccessibilityService,
@@ -99,7 +99,7 @@ class ActionExecutor(
     /** 点击屏幕坐标 */
     suspend fun click(x: Int, y: Int): Result {
         // 让用户看到光标飞向点击点（并行/同步由设置驱动态控制闭环内）
-        CursorOverlayService.point(x, y)
+        Overlays.impl?.cursorPoint(x, y)
         val result = remote { it.click(x, y) } ?: return unavailable("点击")
         return result.toResult("已点击", "点击")
     }
@@ -115,7 +115,7 @@ class ActionExecutor(
         // 未指定则沿用默认按压时长 [LONG_PRESS_MS]，保证既有调用点的稳定性不变
         val hold = GestureBudget.holdMs(durationMs)
         // 光标形态为"按住不放 + 呼吸光环"，保持时长取真实按压时长，两者才对得上
-        CursorOverlayService.longPress(x, y, hold)
+        Overlays.impl?.cursorLongPress(x, y, hold)
         // durationMs <= 0 交给 Provider 用其默认按压时长
         val result = remote { it.longClick(x, y, hold.toInt()) } ?: return unavailable("长按")
         return result.toResult("已长按", "长按")
@@ -135,9 +135,9 @@ class ActionExecutor(
         } ?: return unavailable("节点${if (longClick) "长按" else "点击"}")
         if (result.success && result.x >= 0 && result.y >= 0) {
             if (longClick) {
-                CursorOverlayService.longPress(result.x, result.y, hold)
+                Overlays.impl?.cursorLongPress(result.x, result.y, hold)
             } else {
-                CursorOverlayService.point(result.x, result.y)
+                Overlays.impl?.cursorPoint(result.x, result.y)
             }
         }
         return result.toResult(
@@ -176,7 +176,7 @@ class ActionExecutor(
     suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long = 400): Result {
         // 光标沿轨迹推进，时长与手势一致，轨迹才和手指同步
         val ms = GestureBudget.swipeMs(durationMs)
-        CursorOverlayService.swipe(x1, y1, x2, y2, ms)
+        Overlays.impl?.cursorSwipe(x1, y1, x2, y2, ms)
         val result = remote { it.swipe(x1, y1, x2, y2, ms.toInt()) } ?: return unavailable("滑动")
         return result.toResult("已滑动", "滑动")
     }
@@ -240,7 +240,7 @@ class ActionExecutor(
             // up（往下翻看后面的内容）= 手指自下而上带；down 反之
             val fromY = if (direction == "down") top else bottom
             val toY = if (direction == "down") bottom else top
-            if (fromY != toY) CursorOverlayService.swipe(result.x, fromY, result.x, toY, CONTAINER_TRACE_MS)
+            if (fromY != toY) Overlays.impl?.cursorSwipe(result.x, fromY, result.x, toY, CONTAINER_TRACE_MS)
         }
         return result.toResult("已在可滚动容器内滚动", "滚动")
     }
@@ -332,7 +332,7 @@ class ActionExecutor(
         val result = remote(TYPE_TIMEOUT_MS) { it.typeText(text, cx ?: -1, cy ?: -1) }
             ?: return unavailable("输入文本")
         if (result.success && result.x >= 0 && result.y >= 0) {
-            CursorOverlayService.point(result.x, result.y)
+            Overlays.impl?.cursorPoint(result.x, result.y)
         }
         return result.toResult("已向输入框填充文本", "输入文本")
     }

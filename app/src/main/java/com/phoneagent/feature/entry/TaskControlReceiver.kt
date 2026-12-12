@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.phoneagent.core.log.AppLog
 import com.phoneagent.data.prefs.AppSettings
-import com.phoneagent.overlay.AgentStatusStore
+import com.phoneagent.core.state.AgentStatusStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

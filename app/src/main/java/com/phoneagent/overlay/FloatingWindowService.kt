@@ -67,8 +67,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.phoneagent.core.state.AgentStatusStore
+import com.phoneagent.data.prefs.OverlayDisplaySettings
 import org.koin.android.ext.android.inject
-import com.phoneagent.ui.MainActivity
 
 /**
  * 悬浮窗服务：任务执行时在屏幕上显示实时进度面板，支持用户在窗内直接交互。
