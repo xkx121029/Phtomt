@@ -1,5 +1,24 @@
 [
   {
+    "version": "v0.2.9277",
+    "build": 9277,
+    "channel": "beta",
+    "date": "2026-12-12",
+    "published": true,
+    "title": "测试版",
+    "summary": "浮层架构重构：新增浮层端口与 core/overlay、core/state、core/design、core/entry 分层；浮层显示设置迁入 data 层；新增页面记忆热点模型；主题色板与动效统一",
+    "apk": {
+      "file": "HappyAgent-0.2.9277.apk",
+      "size": 70174456,
+      "sizeText": "67 MB",
+      "sha256": "fe7f370d3d71c1d7997acc742dcea9e3d30336b3bd50fe6a00ed9c97713b2806\r",
+      "updatedAt": "2026-12-12T05:05:10.824Z"
+    },
+    "notes": [
+      "DEV 构建"
+    ]
+  },
+  {
     "version": "v0.2.9273",
     "build": 9273,
     "channel": "beta",

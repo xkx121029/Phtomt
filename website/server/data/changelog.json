@@ -1,5 +1,11 @@
 [
   {
+    "version": "v0.2.9277",
+    "date": "2026-12-12",
+    "summary": "浮层架构重构：新增浮层端口与 core/overlay、core/state、core/design、core/entry 分层；浮层显示设置迁入 data 层；新增页面记忆热点模型；主题色板与动效统一",
+    "sections": []
+  },
+  {
     "version": "v0.2.9273",
     "date": "2026-12-10",
     "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
