@@ -6,7 +6,6 @@
  * closest('.card') 就能覆盖全部卡片，包括后渲染出来的。
  *
  * 只对「能 hover + 细指针」的设备生效，触屏上指针位置没有意义。
- * 后台（.main--admin）整块跳过：那是填表和改数据的工具，卡片跟着指针晃会干扰操作。
  */
 
 const MAX_DEG = 4 // 再大就从「微倾」变成玩具
@@ -20,7 +19,7 @@ export function useCardTilt() {
 
   function onMove(e) {
     const card = e.target instanceof Element ? e.target.closest('.card') : null
-    const next = card && !card.closest('.main--admin') ? card : null
+    const next = card
 
     if (next !== current) {
       // 换卡先把上一张的角度撤掉，.tilt 上的过渡会把它送回原位

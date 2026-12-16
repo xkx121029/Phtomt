@@ -8,8 +8,8 @@ import HomeView from '../views/HomeView.vue'
 /**
  * 路由表。
  *
- * 静态导出（GitHub Pages / Gitee Pages）没有服务端重写规则，深链接会 404，
- * 因此那种构建改用 hash 路由；有 Express 托管时用 history 路由，地址更干净。
+ * 官网只有一种部署形态：GitHub Pages 静态站（hash 路由，深链接不会 404），
+ * 同域名的 /api/* 由 Cloudflare Worker 接管。本地 `npm run dev` 用 history 路由。
  */
 const history = __STATIC_EXPORT__ ? createWebHashHistory() : createWebHistory()
 
@@ -98,26 +98,6 @@ export const routes = [
     name: 'about',
     component: () => import('../views/AboutView.vue'),
     meta: { title: '关于项目', group: '其他' }
-  },
-  {
-    path: '/admin',
-    component: () => import('../views/admin/AdminLayout.vue'),
-    meta: { title: '管理后台', group: '管理', admin: true },
-    children: [
-      { path: '', name: 'admin-overview', component: () => import('../views/admin/AdminOverview.vue'), meta: { title: '概览', admin: true } },
-      { path: 'releases', name: 'admin-releases', component: () => import('../views/admin/AdminReleases.vue'), meta: { title: '版本与安装包', admin: true } },
-      { path: 'site', name: 'admin-site', component: () => import('../views/admin/AdminSite.vue'), meta: { title: '站点信息', admin: true } },
-      { path: 'features', name: 'admin-features', component: () => import('../views/admin/AdminFeatures.vue'), meta: { title: '功能特性', admin: true } },
-      { path: 'changelog', name: 'admin-changelog', component: () => import('../views/admin/AdminChangelog.vue'), meta: { title: '更新日志', admin: true } },
-      { path: 'docs', name: 'admin-docs', component: () => import('../views/admin/AdminDocs.vue'), meta: { title: '文档', admin: true } },
-      { path: 'faq', name: 'admin-faq', component: () => import('../views/admin/AdminFaq.vue'), meta: { title: '常见问题', admin: true } },
-      { path: 'scenarios', name: 'admin-scenarios', component: () => import('../views/admin/AdminScenarios.vue'), meta: { title: '场景示例', admin: true } },
-      { path: 'roadmap', name: 'admin-roadmap', component: () => import('../views/admin/AdminRoadmap.vue'), meta: { title: '路线图', admin: true } },
-      { path: 'ai', name: 'admin-ai', component: () => import('../views/admin/AdminAi.vue'), meta: { title: 'AI 问答', admin: true } },
-      { path: 'ai-log', name: 'admin-ai-log', component: () => import('../views/admin/AdminAiLog.vue'), meta: { title: '问答留痕', admin: true } },
-      { path: 'audit', name: 'admin-audit', component: () => import('../views/admin/AdminAudit.vue'), meta: { title: '操作留痕', admin: true } },
-      { path: 'password', name: 'admin-password', component: () => import('../views/admin/AdminPassword.vue'), meta: { title: '修改密码', admin: true } }
-    ]
   },
   {
     path: '/:pathMatch(.*)*',

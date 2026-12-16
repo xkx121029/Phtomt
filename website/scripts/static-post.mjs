@@ -2,9 +2,8 @@
 /**
  * 静态导出收尾：把首屏数据与入口 CSS 直接写进 dist-static/index.html。
  *
- * 为什么要这一步：Express 版由 server/lib/htmlShell.js 在响应时注入
- * `window.__PHT_BOOTSTRAP__` 并内联 CSS，GitHub Pages 没有这个中间层，
- * 不补上的话首屏要等 JS 加载完、再动态 import 216KB 快照才出内容。
+ * 为什么要这一步：GitHub Pages 没有服务端中间层，不补上的话首屏要等 JS
+ * 加载完、再动态 import 216KB 快照才出内容。
  *
  * 只处理导出目录，不改构建产物以外的任何东西。
  */
@@ -25,7 +24,7 @@ if (!fs.existsSync(indexFile)) {
 
 let html = fs.readFileSync(indexFile, 'utf8')
 
-/** 与 server/lib/htmlShell.js 一致：转义 `<`，避免内容里的 </script> 提前闭合内联脚本 */
+/** 转义 `<`，避免内容里的 </script> 提前闭合内联脚本 */
 function injectBootstrap(source) {
   if (source.includes('window.__PHT_BOOTSTRAP__')) return source
   const payload = JSON.stringify(snapshot.bootstrap).replace(/</g, '\\u003c')

@@ -133,8 +133,7 @@ async function loadStatus(force = false) {
  * 执行一次带路。
  *
  * 路径必须能在真实路由表里解析出来才跳：模型有可能编一个不存在的地址，
- * 那种情况用户会落到 404，比「哪儿也没去」更糟。后台也不能作为目标——
- * 访客跳过去只会看到登录框。
+ * 那种情况用户会落到 404，比「哪儿也没去」更糟。
  *
  * @returns {boolean} 是否真的跳了
  */
@@ -150,7 +149,6 @@ function navigate(to) {
   }
   const matched = resolved.matched || []
   if (!matched.length || resolved.name === 'not-found') return false
-  if (matched.some((r) => r.meta?.admin)) return false
 
   const now = Date.now()
   if (lastNav.path === resolved.fullPath && now - lastNav.at < NAV_DEDUPE_MS) return false

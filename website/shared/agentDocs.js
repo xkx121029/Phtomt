@@ -1,25 +1,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { config } from '../config.js'
+import { AGENT_DOCS_DIR } from './content.js'
 
 /**
- * Agent 执行文档库。
+ * Agent 执行文档库（构建期扫描）。
  *
  * 给装好的 App 里的 AI 用的「操作手册」：一篇文档 = 一个 Markdown 文件，
  * 文件头用极简 front-matter 描述匹配条件（包名 / 关键词 / 意图），正文是执行步骤。
  *
- * 为什么按文件而不是塞进 docs.json：文档要能实时更新、能被 diff、能被非程序员直接改；
- * 服务端只做目录扫描 + 哈希版本，不缓存进 store（store 是给官网页面用的内容集合）。
+ * 官网没有常驻后端，文档在构建时扫描一次、烘进 Worker 数据；
+ * 改文档 = 改 content/agent-docs/*.md + 提交，CI 重新构建后生效。
  */
 
-export const DOC_DIR = path.join(config.dataDir, 'agent-docs')
+export const DOC_DIR = AGENT_DOCS_DIR
 
 const ID_RE = /^[A-Za-z0-9._-]+$/
-
-function ensureDir() {
-  fs.mkdirSync(DOC_DIR, { recursive: true })
-}
 
 /** front-matter 里的数组既支持 [a, b] 也支持 a, b；两者都没写时给空数组 */
 function toList(value) {
@@ -40,10 +36,7 @@ function toNumber(value, fallback) {
   return Number.isFinite(n) ? n : fallback
 }
 
-/**
- * 极简 front-matter：只认 `key: value` 单行，不引 yaml 依赖。
- * 解析失败不报错——坏了就当没有头，用文件名兜底，至少不会让整篇文档消失。
- */
+/** 极简 front-matter：只认 `key: value` 单行，不引 yaml 依赖 */
 export function splitFrontMatter(raw) {
   const text = String(raw).replace(/^\uFEFF/, '')
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
@@ -97,49 +90,24 @@ function buildDoc(fileName, raw, stat) {
   }
 }
 
-/**
- * 目录扫描缓存：按「文件名 + mtime + size」判脏。
- * 文档数量在几十篇量级，每次请求 stat 一遍目录完全够快；这样改文件即刻生效，不用重启。
- */
-const docCache = new Map()
-let dirStamp = ''
-
 function scan() {
-  ensureDir()
+  if (!fs.existsSync(DOC_DIR)) return []
   const names = fs
     .readdirSync(DOC_DIR)
     .filter((f) => /\.md$/i.test(f) && !f.startsWith('.'))
     .sort()
 
-  const stamp = names.join('|')
-  if (stamp !== dirStamp) {
-    for (const key of [...docCache.keys()]) {
-      if (!names.includes(key)) docCache.delete(key)
-    }
-    dirStamp = stamp
-  }
-
+  const docs = []
   for (const name of names) {
     const full = path.join(DOC_DIR, name)
-    let stat
     try {
-      stat = fs.statSync(full)
-    } catch {
-      continue
-    }
-    const cached = docCache.get(name)
-    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) continue
-    try {
-      const raw = fs.readFileSync(full, 'utf8')
-      docCache.set(name, {
-        mtimeMs: stat.mtimeMs,
-        size: stat.size,
-        doc: buildDoc(name, raw, stat)
-      })
+      const stat = fs.statSync(full)
+      docs.push(buildDoc(name, fs.readFileSync(full, 'utf8'), stat))
     } catch (err) {
       console.warn(`[agent-docs] 读取 ${name} 失败：${err.message}`)
     }
   }
+  return docs
 }
 
 /** 索引里的单篇元信息（不含正文，正文按需单独 GET） */
@@ -163,9 +131,7 @@ function indexItem(doc) {
 
 /** 全量索引；索引自身的 ETag 由所有文档 etag 拼出，任何一篇更新都会换版本 */
 export function listDocs() {
-  scan()
-  const docs = [...docCache.values()]
-    .map((entry) => entry.doc)
+  const docs = scan()
     .filter((doc) => doc.enabled)
     .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id))
   const items = docs.map(indexItem)
@@ -184,10 +150,14 @@ export function listDocs() {
 
 /** 取单篇；id 必须与磁盘上的文件名严格一致，杜绝路径穿越 */
 export function getDoc(id) {
-  scan()
   const key = path.basename(String(id || '').replace(/\.md$/i, ''))
   if (!ID_RE.test(key)) return null
-  const entry = docCache.get(`${key}.md`)
-  if (!entry || !entry.doc.enabled) return null
-  return entry.doc
+  const full = path.join(DOC_DIR, `${key}.md`)
+  if (!fs.existsSync(full)) return null
+  try {
+    const doc = buildDoc(`${key}.md`, fs.readFileSync(full, 'utf8'), fs.statSync(full))
+    return doc.enabled ? doc : null
+  } catch {
+    return null
+  }
 }

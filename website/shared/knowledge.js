@@ -1,4 +1,3 @@
-import * as store from './store.js'
 import { compareVersion, humanSize } from './helpers.js'
 
 /**
@@ -7,13 +6,13 @@ import { compareVersion, humanSize } from './helpers.js'
  * 为什么不无脑全量注入：changelog 70KB + docs 50KB，加上特性/场景/路线图，全部拼起来
  * 是 160KB 量级——每次提问都付这个代价，且长文档里真正相关的那两段会被淹没。
  * 所以分两层：
- *  1. 常驻概览（[overview]）：站点身份、特性标题、FAQ 全文、场景与路线图骨架、版本与下载。
+ *  1. 常驻概览（overview）：站点身份、特性标题、FAQ 全文、场景与路线图骨架、版本与下载。
  *     这些是「问到什么都会沾边」的事实，体量可控（约 17KB），每次都带。
- *  2. 按需检索（[chunks] + [pick]）：文档正文、更新日志条目、特性细节、场景步骤、路线图细节。
+ *  2. 按需检索（chunks）：文档正文、更新日志条目、特性细节、场景步骤、路线图细节。
  *     用提问做一次轻量打分，只把最相关的几段补进去，直到用完预算。
- * 预算由后台配置（contextChars），调到很大就是事实上的「全量注入」。
  *
- * 全是纯函数 + store 读缓存，不额外维护索引文件，也就不存在「索引与内容不一致」这种问题。
+ * 官网没有常驻后端：chunks 在构建期切好、连分词结果一起烘进 Worker 数据，
+ * 运行时只对提问分词并做集合求交，避免每次请求都重新切 160KB 文本。
  */
 
 /** 单组最多挑几条，避免某一组（比如更新日志有 40 多条）把预算吃光 */
@@ -34,7 +33,7 @@ const GROUP_TITLE = {
  * 中文没有空格，用二元组是最省事又不引依赖的做法——「脱敏」能匹配到「脱敏」，
  * 也能匹配到「敏感」「敏的」这类邻接组合，召回足够，误召由打分排序兜住。
  */
-function tokenize(text) {
+export function tokenize(text) {
   const set = new Set()
   const lower = String(text || '').toLowerCase()
 
@@ -79,8 +78,10 @@ function bullets(items) {
 
 // ---------- 常驻概览 ----------
 
-function overview(origin) {
-  const site = store.read('site')
+export function buildOverview(
+  { site = {}, features = [], faq = [], scenarios = [], roadmap = {}, releases = [], stats = {} } = {},
+  origin = ''
+) {
   const req = site.requirements || {}
 
   const identity = bullets([
@@ -105,20 +106,21 @@ function overview(origin) {
     origin && `- 官网：${origin}`
   ])
 
-  const stack = Array.isArray(site.techStack) && site.techStack.length
-    ? bullets([`- 技术栈：${site.techStack.map((t) => `${t.name}${t.version ? ` ${t.version}` : ''}`).join('、')}`])
-    : ''
+  const stack =
+    Array.isArray(site.techStack) && site.techStack.length
+      ? bullets([`- 技术栈：${site.techStack.map((t) => `${t.name}${t.version ? ` ${t.version}` : ''}`).join('、')}`])
+      : ''
 
-  const channels = Array.isArray(site.channels) && site.channels.length
-    ? [
-        '- 执行通道（能力由强到弱，可在应用内切换）：',
-        ...site.channels.map(
-          (c) => `  · ${c.name}（${c.level || '权限级别未标注'}）${c.default ? '［默认］' : ''}：${c.desc || ''}`
-        )
-      ].join('\n')
-    : ''
+  const channels =
+    Array.isArray(site.channels) && site.channels.length
+      ? [
+          '- 执行通道（能力由强到弱，可在应用内切换）：',
+          ...site.channels.map(
+            (c) => `  · ${c.name}（${c.level || '权限级别未标注'}）${c.default ? '［默认］' : ''}：${c.desc || ''}`
+          )
+        ].join('\n')
+      : ''
 
-  const features = store.read('features')
   const featuresText = features.length
     ? [
         '### 功能特性',
@@ -131,7 +133,6 @@ function overview(origin) {
       ].join('\n')
     : ''
 
-  const faq = store.read('faq')
   const faqText = faq.length
     ? [
         '### 常见问题（官网 FAQ 原文，优先据此回答）',
@@ -142,7 +143,6 @@ function overview(origin) {
       ].join('\n')
     : ''
 
-  const scenarios = store.read('scenarios')
   const scenariosText = scenarios.length
     ? [
         '### 场景示例（官网「场景示例」页有完整分步说明）',
@@ -154,7 +154,6 @@ function overview(origin) {
       ].join('\n')
     : ''
 
-  const roadmap = store.read('roadmap')
   const phases = Array.isArray(roadmap.phases) ? roadmap.phases : []
   const roadmapText = phases.length
     ? [
@@ -168,12 +167,12 @@ function overview(origin) {
       ].join('\n')
     : ''
 
-  const releases = store.read('releases').filter((r) => r.published !== false)
-  const releasesText = releases.length
+  const visible = releases.filter((r) => r.published !== false)
+  const releasesText = visible.length
     ? [
         '### 可下载版本',
         bullets(
-          [...releases]
+          [...visible]
             .sort((a, b) => compareVersion(b.version, a.version))
             .slice(0, 12)
             .map((r) => {
@@ -186,7 +185,6 @@ function overview(origin) {
       ].join('\n')
     : '（暂无可用下载版本。）'
 
-  const stats = store.read('stats')
   const statsText = `### 下载热度\n- 官网统计到的累计下载：${stats.totalDownloads || 0} 次`
 
   return [
@@ -207,12 +205,12 @@ function overview(origin) {
     .join('\n\n')
 }
 
-// ---------- 检索候选 ----------
+// ---------- 检索候选（构建期切好） ----------
 
-function chunks() {
+export function buildChunks({ docs = [], changelog = [], features = [], scenarios = [], roadmap = {} } = {}) {
   const out = []
 
-  for (const doc of store.read('docs')) {
+  for (const doc of docs) {
     const body = `${doc.summary || ''}\n${doc.body || ''}`.trim()
     if (!body) continue
     out.push({
@@ -220,11 +218,11 @@ function chunks() {
       weight: 1.1,
       text: `### 文档《${doc.title}》（官网路径 /docs/${doc.slug}）\n${body}`,
       // 标题与摘要权重更高：文档正文往往很长，靠它抢分会让所有长文都挤进来
-      tokens: tokenize(`${doc.title} ${doc.title} ${doc.summary || ''} ${body}`)
+      tokens: [...tokenize(`${doc.title} ${doc.title} ${doc.summary || ''} ${body}`)]
     })
   }
 
-  for (const entry of store.read('changelog')) {
+  for (const entry of changelog) {
     const body = (entry.sections || [])
       .map((sec) => `${sec.type || '变更'}：\n${(sec.items || []).map((i) => `- ${i}`).join('\n')}`)
       .join('\n')
@@ -233,32 +231,31 @@ function chunks() {
       group: 'changelog',
       weight: 1,
       text,
-      tokens: tokenize(`${entry.version} ${entry.summary || ''} ${body}`)
+      tokens: [...tokenize(`${entry.version} ${entry.summary || ''} ${body}`)]
     })
   }
 
-  for (const f of store.read('features')) {
+  for (const f of features) {
     if (!f.detail) continue
     out.push({
       group: 'features',
       weight: 0.9,
       text: `### 功能「${f.title}」的实现细节\n${f.detail}`,
-      tokens: tokenize(`${f.tag || ''} ${f.title} ${f.summary || ''} ${f.detail}`)
+      tokens: [...tokenize(`${f.tag || ''} ${f.title} ${f.summary || ''} ${f.detail}`)]
     })
   }
 
-  for (const s of store.read('scenarios')) {
+  for (const s of scenarios) {
     const steps = (s.steps || []).map((st, i) => `${i + 1}. ${st.title}：${st.detail || ''}`).join('\n')
     if (!steps) continue
     out.push({
       group: 'scenarios',
       weight: 0.9,
       text: `### 场景「${s.title}」的实际步骤\n目标：${s.goal || ''}｜通道：${s.channel || ''}\n${steps}`,
-      tokens: tokenize(`${s.category || ''} ${s.title} ${s.goal || ''} ${steps}`)
+      tokens: [...tokenize(`${s.category || ''} ${s.title} ${s.goal || ''} ${steps}`)]
     })
   }
 
-  const roadmap = store.read('roadmap')
   for (const phase of Array.isArray(roadmap.phases) ? roadmap.phases : []) {
     for (const item of phase.items || []) {
       if (!item.detail) continue
@@ -266,7 +263,7 @@ function chunks() {
         group: 'roadmap',
         weight: 0.8,
         text: `### 路线图条目「${item.title}」（所属阶段：${phase.title}）\n${item.detail}`,
-        tokens: tokenize(`${phase.title} ${item.title} ${item.detail}`)
+        tokens: [...tokenize(`${phase.title} ${item.title} ${item.detail}`)]
       })
     }
   }
@@ -292,63 +289,39 @@ function pick(candidates, questionTokens, limit) {
   return picked
 }
 
-// ---------- 对外 ----------
-
-/** 知识库规模，给后台显示「AI 到底看得到多少东西」 */
-export function indexStats() {
-  const site = store.read('site')
-  const docs = store.read('docs')
-  const changelog = store.read('changelog')
-  const features = store.read('features')
-  const scenarios = store.read('scenarios')
-  const roadmap = store.read('roadmap')
-  const faq = store.read('faq')
-  const phases = Array.isArray(roadmap.phases) ? roadmap.phases : []
-
-  return {
-    site: { bytes: JSON.stringify(site).length, fields: Object.keys(site).length },
-    docs: { count: docs.length, chars: docs.reduce((n, d) => n + (d.body || '').length, 0) },
-    changelog: { count: changelog.length, chars: JSON.stringify(changelog).length },
-    features: { count: features.length, chars: features.reduce((n, f) => n + (f.detail || '').length, 0) },
-    scenarios: { count: scenarios.length, chars: JSON.stringify(scenarios).length },
-    roadmap: {
-      count: phases.reduce((n, p) => n + (p.items || []).length, 0),
-      chars: JSON.stringify(roadmap).length
-    },
-    faq: { count: faq.length, chars: JSON.stringify(faq).length }
-  }
-}
+// ---------- 运行时组装 ----------
 
 /**
  * 组装一次提问要注入的项目资料。
  *
- * @param {object} options
- * @param {string} options.origin 站点对外地址，用于拼下载链接
- * @param {string} options.question 本次提问，用于检索
- * @param {number} options.contextChars 总预算（字符）
+ * @param {{overview:string, chunks:object[]}} base 构建期烘好的概览与候选
+ * @param {{question?:string, contextChars?:number}} options
  */
-export function buildKnowledge({ origin = '', question = '', contextChars = 24000 } = {}) {
+export function assembleKnowledge({ overview = '', chunks = [] } = {}, { question = '', contextChars = 24000 } = {}) {
   const budget = Math.min(120000, Math.max(2000, Number(contextChars) || 24000))
-  const head = overview(origin)
 
   // 概览本身就超预算：说明预算设得太小，如实截断并写清楚，而不是悄悄丢东西
-  if (head.length >= budget) {
+  if (overview.length >= budget) {
     return {
-      text: `${cut(head, budget - 60)}\n\n（项目资料超出本次注入预算，已截断。可在后台调大「知识注入预算」。）`,
+      text: `${cut(overview, budget - 60)}\n\n（项目资料超出本次注入预算，已截断。）`,
       truncated: true,
       sources: [],
       chars: budget
     }
   }
 
-  let text = head
+  let text = overview
   const sources = []
 
   const questionTokens = tokenize(question)
-  if (questionTokens.size) {
-    const all = chunks()
+  if (questionTokens.size && chunks.length) {
+    const normalized = chunks.map((c) => ({
+      ...c,
+      tokens: c.tokens instanceof Set ? c.tokens : new Set(c.tokens || [])
+    }))
+
     const grouped = new Map()
-    for (const c of all) {
+    for (const c of normalized) {
       if (!grouped.has(c.group)) grouped.set(c.group, [])
       grouped.get(c.group).push(c)
     }

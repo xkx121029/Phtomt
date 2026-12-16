@@ -1,5 +1,38 @@
 [
   {
+    "version": "v0.2.9287",
+    "build": 9287,
+    "channel": "beta",
+    "date": "2026-12-16",
+    "published": true,
+    "title": "测试版",
+    "summary": "调试页可见性门控留档截图，省掉每步全屏抓帧；执行文档检索加超时不再拖住决策；README 重写；官网迁移到 Vue3 静态站 + Cloudflare Worker",
+    "apk": {
+      "file": "HappyAgent-0.2.9287.apk",
+      "size": 70175056,
+      "sizeText": "67 MB",
+      "sha256": "3765a6e87e9212021356882057d1d325693e5ec514db8e4095c03fe0ec2674d8",
+      "updatedAt": "2026-12-16T17:50:30.456Z"
+    },
+    "notes": [
+      "- 危险目标下沉到派发前判断，按真实落点控件判：此前能置位确认门的只有语义意图（`intent=delete/send/confirm`）与能力注册表的 `needsConfirmation`。模型用最通用的 `tap`（按文字或控件 id 定位）去点「删除」「发送」「结算」时 `needsUserConfirmation` 是 false，门根本不会被问；转译层这一层又只读得到模型自报的 `target.value`，`by=coordinate` 时连这个都是 null。现在判据移到 `engine/execution/DangerousTargetGate`，按这一下实际落到哪个控件的文字判，覆盖点按 / 长按 / 滑动；取不到控件时不当成安全，而是转确认门问一次（旧的静默放行正是「Provider 一抖就放过删除」的病根）。手势类型本身不是危险信号——滑动绝大多数只是滚动，判据看的是落点控件。",
+      "- `a11y_call` 的 `click` / `long_click` 改认 0~1 比例坐标：与 `target{method:coordinate}` 同口径，绝对像素会被明确拒绝，而不是静默夹到屏幕边缘。旧的「像素原样使用」语义正是「比例 1.0 被当成 1 像素、点底部中央却落到屏幕顶端」的成因。坐标串到像素只剩一个定义点（`IntentResolver.coordinateToPixel`），端点直调也走它。",
+      "- 可选构建模块开关（`config/build-modules.properties` + 根 `build.gradle.kts`）：Android 平台构建、Vue 开发服务器、Git 工具链、GitHub 关联与同步四类模块按开关注册，默认不进入 `build` / `check` / `assemble` 任务图；禁用模块保留同名占位任务并正常退出（退出码 0）",
+      "- 组件资产不再回落 debug 包：`syncProviderRelease` / `syncEnvRelease` 在缺 `app/upload-signing.properties` 时原本改从 debug 产物复制，会把 `src/release/assets/` 里已同步的正式资产就地覆盖成 debug 证书的 APK。两者对外都是 signature 级权限（`BIND_PROVIDER` / `BIND_ENV`），签名不一致时组件装得上、主应用永远绑不上；校验闸门只看源码指纹与文件存在性，看不出签名，所以这种包会全绿地发出去。现新增前置任务 `:app:requireUploadSigning`，缺密钥直接失败并提示改用 `:app:syncProviderDebug` / `:app:syncEnvDebug`。缺陷类定义：凡是以 signature 级权限保护、且资产由 debug 回落填充的组件，都会产出「装得上、连不上」的包——判断手法是看同步任务里有没有 `else` 分支换产物来源。",
+      "- GitHub Pages 静态站回连主站：`site-pages.yml` 构建时注入 `VITE_API_BASE`（默认 `https://hpa.linshuxu.us.kg`，可用仓库变量 `SITE_API_BASE` 覆盖），更新日志、发布数据与 AI 问答改为实时读取主站接口，不再是构建期快照",
+      "- 工作台形态：操控 + 对话合并为一个 Agent，编码独立为 Coding（`设置 → 选项卡 → 工作台形态`，默认合一）",
+      "- 开屏引导重做一条线性闭环（`ui/onboarding/`）：原来是「欢迎 4 页 → 权限页 → 进主界面」，",
+      "- Agent 提示词整体重构（正文重写，不是搬迁）（`engine/prompt/PromptBodies`、`PromptCatalog`）",
+      "- 全链路热点优化（行为等价，728 个单测全绿 + detekt 通过）",
+      "- 静态检查闸门恢复：detekt 基线在先前多次文件搬移后已失效（1145 条存量告警全部外溢），",
+      "- 编码页：工作区 × 多会话，按工作区隔离对话与记忆",
+      "- 三页输入框高度统一为 48dp，文字垂直居中",
+      "- 无障碍通道「假装成功」导致 AI 反复无效重试（执行通道不能就地换路）",
+      "- 新增「执行通道自检」（设置 → 权限与执行通道 → 服务组件）",
+      "- 切换底部 Tab 后页面状态丢失"
+    ]
+  },
+  {
     "version": "v0.2.9277",
     "build": 9277,
     "channel": "beta",

@@ -6,17 +6,7 @@ dist-static/
 .DS_Store
 # 质量检查的截图留档：体积大且随每次构建过期，只留在本地不提交
 qa-shots/
-# 运行时上传的 APK 与统计文件不入库（种子 APK 由 scripts/seed.mjs 从构建产物复制）
+# 运行时上传的 APK 不入库（种子 APK 由 scripts/seed.mjs 从构建产物复制）
 public/apk/*.apk
-server/data/stats.json
-server/data/audit.json
-# 管理口令哈希（后台改密码后生成）。绝不能入库——仓库是公开的
-server/data/admin.json
-# AI 问答配置，里面有一把模型 API Key。同样绝不能入库
-server/data/ai.json
-# 问答留痕：访客提问与回答的原文，属于访客内容，不入库
-server/data/ai-log.json
-# 蓝奏云镜像账号口令，明文存储。绝不能入库——仓库是公开的
-server/data/lanzou.json
-# 蓝奏云镜像登记表：绑定线上 APK 的运行时状态，不入库
-server/data/mirrors.json
+# 下载统计的本地兜底快照：真实计数在 Cloudflare KV，本地文件只用于构建期展示
+content/stats.json

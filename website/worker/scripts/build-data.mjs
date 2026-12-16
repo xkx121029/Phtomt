@@ -1,28 +1,29 @@
 #!/usr/bin/env node
 /**
- * 把 website/server 里的内容与版本数据烘成 Worker 可直接 import 的 ESM 模块。
+ * 把 website/content 里的内容与版本数据烘成 Worker 可直接 import 的 ESM 模块。
  *
  * Worker 运行时没有文件系统，也不该在每次请求里打 GitHub / Gitee 接口，
  * 所以内容在构建期固化成 `src/data.generated.js`：
  *
- *   - 版本列表复用 `server/lib/releaseFeed.js`（GitHub Releases 为准，拉不到回退本地），
- *     判据与 Express / 静态快照完全一致；
- *   - Agent 执行文档复用 `server/lib/agentDocs.js`，front-matter、ETag 只有一套解析；
- *   - 路由与端点清单复用 `server/lib/endpoints.js`，避免文档和实现两头维护。
+ *   - 版本列表复用 `shared/releaseFeed.js`（GitHub Releases 为准，拉不到回退本地），
+ *     判据与静态快照完全一致；
+ *   - Agent 执行文档复用 `shared/agentDocs.js`，front-matter、ETag 只有一套解析；
+ *   - 路由与端点清单复用 `shared/endpoints.js`，避免文档和实现两头维护。
  *
  * 运行：node scripts/build-data.mjs（在 website/worker 下，或 npm run build）
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { refresh as refreshReleases } from '../../server/lib/releaseFeed.js'
-import { listDocs, getDoc } from '../../server/lib/agentDocs.js'
-import { PUBLIC_ENDPOINTS, SITE_ROUTES, ADMIN_ENDPOINTS } from '../../server/lib/endpoints.js'
+import { refresh as refreshReleases } from '../../shared/releaseFeed.js'
+import { listDocs, getDoc } from '../../shared/agentDocs.js'
+import { PUBLIC_ENDPOINTS, SITE_ROUTES } from '../../shared/endpoints.js'
+import { buildChunks } from '../../shared/knowledge.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const workerRoot = path.resolve(here, '..')
 const siteRoot = path.resolve(workerRoot, '..')
-const dataDir = path.join(siteRoot, 'server', 'data')
+const dataDir = path.join(siteRoot, 'content')
 const outFile = path.join(workerRoot, 'src', 'data.generated.js')
 
 const readJSON = (name, fallback) => {
@@ -36,7 +37,7 @@ const readJSON = (name, fallback) => {
   }
 }
 
-// 与 server/lib/helpers.js 的 compareVersion 保持一致：先剥掉 -beta / -dev 再逐段比数字
+// 与 shared/helpers.js 的 compareVersion 保持一致：先剥掉 -beta / -dev 再逐段比数字
 const compareVersion = (a, b) => {
   const segments = (v) =>
     String(v)
@@ -80,8 +81,11 @@ const agentDocs = {
 
 const endpoints = {
   routes: SITE_ROUTES,
-  endpoints: [...PUBLIC_ENDPOINTS, ...ADMIN_ENDPOINTS]
+  endpoints: PUBLIC_ENDPOINTS
 }
+
+// 站内问答的检索候选：正文与分词都在构建期切好，运行时只对提问分词
+const knowledgeChunks = buildChunks({ docs, changelog, features, scenarios, roadmap })
 
 const releaseSource = {
   source: feed.source,
@@ -94,7 +98,7 @@ const releaseSource = {
 
 const generatedAt = new Date().toISOString()
 const banner = `/* 由 worker/scripts/build-data.mjs 生成于 ${generatedAt}，请勿手工编辑。
-   数据源：website/server/data + GitHub Releases；改内容后重跑 npm run build。 */\n`
+   数据源：website/content + GitHub Releases；改内容后重跑 npm run build。 */\n`
 
 const emit = (name, value) => `export const ${name} = ${JSON.stringify(value)}\n`
 
@@ -112,6 +116,7 @@ const source =
   emit('roadmap', roadmap) +
   emit('stats', stats) +
   emit('agentDocs', agentDocs) +
+  emit('knowledgeChunks', knowledgeChunks) +
   emit('routes', endpoints)
 
 fs.mkdirSync(path.dirname(outFile), { recursive: true })

@@ -3,7 +3,7 @@
  * 把 Android 工程里的真实内容灌进官网数据目录。
  *
  * 数据来源：
- *   - ../CHANGELOG.md            → server/data/changelog.json（32 个版本条目）
+ *   - ../CHANGELOG.md            → content/changelog.json（32 个版本条目）
  *   - ../version.properties      → 站点当前版本号
  *   - ../app/build/outputs/apk/  → 读取体积与 SHA-256（不复制；安装包由 CI 传到 Release）
  *   - 内置文案                    → site / features / docs / faq
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const projectRoot = path.resolve(root, '..')
-const dataDir = path.join(root, 'server', 'data')
+const dataDir = path.join(root, 'content')
 
 const argv = process.argv.slice(2)
 const force = argv.includes('--force')

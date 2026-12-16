@@ -75,7 +75,6 @@ onMounted(async () => {
             <a v-if="site.links?.github" :href="site.links.github" class="foot__link" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a v-if="site.links?.gitee" :href="site.links.gitee" class="foot__link" target="_blank" rel="noopener noreferrer">Gitee 镜像</a>
             <a v-if="site.links?.issues" :href="site.links.issues" class="foot__link" target="_blank" rel="noopener noreferrer">问题反馈</a>
-            <RouterLink to="/admin" class="foot__link">管理后台</RouterLink>
           </div>
         </nav>
       </div>

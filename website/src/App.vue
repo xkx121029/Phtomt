@@ -7,11 +7,9 @@ import AssistantDock from './components/assistant/AssistantDock.vue'
 import { useAssistant } from './composables/useAssistant.js'
 
 const route = useRoute()
-// 管理后台自带一套外壳，不套官网的页头页脚
-const isAdmin = computed(() => route.matched.some((r) => r.meta?.admin))
 // 界面试用页自己就是全屏成品，页头页脚和右下角助手都会压住它
 const isStandalone = computed(() => route.matched.some((r) => r.meta?.standalone))
-const bare = computed(() => isAdmin.value || isStandalone.value)
+const bare = computed(() => isStandalone.value)
 // 独立问答页里已经有一整块对话，右下角再挂一个入口就是重复
 const showDock = computed(() => !bare.value && route.name !== 'ask')
 
@@ -26,7 +24,7 @@ onMounted(() => {
 <template>
   <div class="shell">
     <SiteHeader v-if="!bare" />
-    <main :class="['main', { 'main--admin': isAdmin, 'main--bare': isStandalone }]">
+    <main :class="['main', { 'main--bare': isStandalone }]">
       <RouterView v-slot="{ Component, route: current }">
         <component :is="Component" :key="current.path" />
       </RouterView>
@@ -45,12 +43,8 @@ onMounted(() => {
 
 .main {
   flex: 1;
-  /* 顶栏是固定的，内容整体下移；后台页不需要 */
+  /* 顶栏是固定的，内容整体下移 */
   padding-top: 58px;
-}
-
-.main--admin {
-  padding-top: 0;
 }
 
 .main--bare {

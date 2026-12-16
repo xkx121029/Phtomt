@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 把 server/data 里的内容烘成前端快照，供静态导出（GitHub Pages）使用。
+ * 把 content/ 里的内容烘成前端快照，供静态导出（GitHub Pages）使用。
  *
  * 静态站没有后端，所以：
  *  - 所有内容来自这份快照；
@@ -10,12 +10,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PUBLIC_ENDPOINTS, SITE_ROUTES, ADMIN_ENDPOINTS } from '../server/lib/endpoints.js'
-import { refresh as refreshReleases } from '../server/lib/releaseFeed.js'
+import { PUBLIC_ENDPOINTS, SITE_ROUTES } from '../shared/endpoints.js'
+import { refresh as refreshReleases } from '../shared/releaseFeed.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
-const dataDir = path.join(root, 'server', 'data')
+const dataDir = path.join(root, 'content')
 const outFile = path.join(root, 'src', 'data', 'fallback.js')
 
 const readJSON = (name, fallback) => {
@@ -29,7 +29,7 @@ const readJSON = (name, fallback) => {
   }
 }
 
-// 剥掉 `-beta` / `-dev` 预发布后缀再逐段比较，理由同 server/lib/helpers.js 的 compareVersion。
+// 剥掉 `-beta` / `-dev` 预发布后缀再逐段比较，理由同 shared/helpers.js 的 compareVersion。
 const compareVersion = (a, b) => {
   const segments = (v) => String(v).replace(/^v/i, '').split('-')[0].split('.').map(Number)
   const pa = segments(a)
@@ -46,7 +46,7 @@ const compareVersion = (a, b) => {
  *
  * 这个项目的号段回拨过一次（`v0.2.1278` → `v0.2.91xx` → 试过 `v0.2.20000xx` 又退回），
  * 纯数字比较会把已停用的号段永远顶在最前面：`v0.2.2000095` 按数字大于 `v0.2.9197`。
- * 判据与 `server/lib/releaseFeed.js` 的 sortByTime 完全一致——静态导出和实时服务必须
+ * 判据与 `shared/releaseFeed.js` 的 sortByTime 完全一致——静态导出和 Worker 必须
  * 用同一把尺子，否则同一个仓库会产出两个「最新版本」。
  */
 const sortByTime = (a, b) => {
@@ -65,11 +65,11 @@ const scenarios = readJSON('scenarios', [])
 const roadmap = readJSON('roadmap', { updatedAt: null, note: '', phases: [] })
 const stats = readJSON('stats', { totalDownloads: 0, byVersion: {}, byDay: {} })
 
-// 版本记录以 GitHub Releases 为准（`server/lib/releaseFeed.js` 里既有的约定：
+// 版本记录以 GitHub Releases 为准（`shared/releaseFeed.js` 里既有的约定：
 // 「本地 releases.json 只在拉不到时兜底」）。静态导出以前直接烘本地 JSON，
 // 一旦这份缓存漏同步，官网就把两个月前的包当「最新」发出去——正是这次的事故。
 // 拉不到（离线、GitHub 限额）才回退本地，构建不会因此失败。
-// 注意 server/data/releases.json 是**手工维护**的数据，可能与真实 git tag 不一致
+// 注意 content/releases.json 是**手工维护**的数据，可能与真实 git tag 不一致
 // （实测含 v0.2.2000096 / v0.2.9214 / v0.2.9201 三条在 git tag 里找不到的记录），
 // 它只用来在拉不到 GitHub 时兜底，不要拿它判断「哪个版本更新」。
 let releasesRaw = null
@@ -118,10 +118,10 @@ const siteWithLatest = {
   stats: summary
 }
 
-// 路由与端点直接复用服务端的唯一来源，静态站的 API 参考页才不会与实现漂移
+// 路由与端点直接复用构建期的唯一来源，静态站的 API 参考页才不会与实现漂移
 const routes = {
   routes: SITE_ROUTES,
-  endpoints: [...PUBLIC_ENDPOINTS, ...ADMIN_ENDPOINTS]
+  endpoints: PUBLIC_ENDPOINTS
 }
 
 

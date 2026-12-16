@@ -1,5 +1,4 @@
 import { SITE_ROUTES } from './endpoints.js'
-import * as store from './store.js'
 
 /**
  * 站内引导协议。
@@ -11,14 +10,14 @@ import * as store from './store.js'
  * 标记本身会被抹掉，用户看不到这行「代码」。
  *
  * 标记语法与前端 src/lib/navMark.js 是同一套约定，改一处必须同时改另一处。
- * 页面清单则只在这里定义：以 SITE_ROUTES 为唯一来源，避免「AI 被教会了一个不存在的路径」。
+ * 页面清单以 SITE_ROUTES 为唯一来源，避免「AI 被教会了一个不存在的路径」。
  */
 
 export const NAV_OPEN = '[[go:'
 export const NAV_CLOSE = ']]'
 
-/** 不能作为引导目标：/admin 是给自己用的（访客没令牌），/ask 是当前这个助手本身 */
-const SKIP = new Set(['/admin', '/ask'])
+/** 不能作为引导目标：/ask 是当前这个助手本身 */
+const SKIP = new Set(['/ask'])
 
 /** 每次提问最多带路几次。AI 连环跳会把用户彻底带晕 */
 export const NAV_MAX_PER_TURN = 1
@@ -34,18 +33,12 @@ function staticPages() {
  * 动态路由要给出**真实存在的** slug 与版本号，否则 AI 只能编一个出来，
  * 编出来的路径前端校验过不了，表现就是「AI 说了要带你去却哪儿也没去」。
  */
-export function navCatalog() {
-  const docs = store
-    .read('docs')
-    .filter((d) => d.slug)
-    .map((d) => ({ slug: d.slug, title: d.title }))
-
-  const versions = store
-    .read('releases')
-    .filter((r) => r.published !== false && r.version)
-    .map((r) => r.version)
-
-  return { pages: staticPages(), docs, versions }
+export function navCatalog({ docs = [], releases = [] } = {}) {
+  return {
+    pages: staticPages(),
+    docs: docs.filter((d) => d.slug).map((d) => ({ slug: d.slug, title: d.title })),
+    versions: releases.filter((r) => r.published !== false && r.version).map((r) => r.version)
+  }
 }
 
 /** 渲染成给模型看的那一段。放在「回答要求」之后，读起来是一项能力而不是一份资料 */
@@ -55,7 +48,7 @@ export function navPrompt(catalog = navCatalog()) {
   return [
     '### 带路能力（这是你区别于普通问答的地方）',
     '除了回答问题，你还可以直接把用户带到官网的对应页面。可去的地方只有这些：',
-    staticPages.length ? pages.map((p) => `- ${p.path}｜${p.title}`).join('\n') : '',
+    pages.length ? pages.map((p) => `- ${p.path}｜${p.title}`).join('\n') : '',
     docs.length ? `- /docs/<slug>｜单篇文档。可用 slug：${docs.map((d) => d.slug).join('、')}` : '',
     versions.length
       ? `- /changelog/<version>｜某版本详情。可用版本号：${versions.slice(0, 12).join('、')}`

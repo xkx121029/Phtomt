@@ -1,7 +1,7 @@
-/* 由 scripts/snapshot.mjs 生成于 2026-11-22T13:49:25.785Z，请勿手工编辑。
+/* 由 scripts/snapshot.mjs 生成于 2026-12-16T17:43:17.465Z，请勿手工编辑。
    静态导出（GitHub Pages）用这份快照替代后端 API。 */
 export const snapshot = {
-  "builtAt": "2026-11-22T13:49:25.785Z",
+  "builtAt": "2026-12-16T17:43:17.465Z",
   "static": true,
   "site": {
     "name": "Happy Phone Agent",
@@ -9,9 +9,9 @@ export const snapshot = {
     "slug": "phtomt",
     "tagline": "让手机自己动手",
     "description": "Happy Phone Agent 是一款运行在 Android 上的 AI 智能体。你用一句自然语言描述目标，它自己观察屏幕、拆解步骤、动手执行——点按、滑动、输入、跳转，全程可见可接管，致力于用更便宜的ai实现更好的效果。",
-    "version": "0.2.9205-beta",
-    "buildNumber": 9205,
-    "updatedAt": "2026-11-21T02:51:15.129Z",
+    "version": "0.2.9286-beta",
+    "buildNumber": 9286,
+    "updatedAt": "2026-12-12T05:05:10.829Z",
     "links": {
       "github": "https://github.com/xkx121029/Phtomt",
       "gitee": "https://gitee.com/xkx1029/Phtomt",
@@ -93,21 +93,21 @@ export const snapshot = {
       }
     ],
     "latest": {
-      "version": "v0.2.9205-beta",
-      "build": 9205,
+      "version": "v0.2.9286-beta",
+      "build": 9286,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-22",
-      "publishedAt": "2026-11-22T11:48:28Z",
+      "date": "2026-12-16",
+      "publishedAt": "2026-12-16T08:48:00Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9205-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9286-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9205-beta.apk",
-        "size": 71796801,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9205-beta/HappyAgent-0.2.9205-beta.apk",
-        "updatedAt": "2026-11-22T11:48:28Z"
+        "file": "HappyAgent-0.2.9286-beta.apk",
+        "size": 70174456,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9286-beta/HappyAgent-0.2.9286-beta.apk",
+        "updatedAt": "2026-12-16T08:47:59Z"
       },
       "notes": [],
       "source": "github",
@@ -341,633 +341,630 @@ export const snapshot = {
   ],
   "releases": [
     {
-      "version": "v0.2.9205-beta",
-      "build": 9205,
+      "version": "v0.2.9286-beta",
+      "build": 9286,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-22",
-      "publishedAt": "2026-11-22T11:48:28Z",
+      "date": "2026-12-16",
+      "publishedAt": "2026-12-16T08:48:00Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9205-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9286-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9205-beta.apk",
-        "size": 71796801,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9205-beta/HappyAgent-0.2.9205-beta.apk",
-        "updatedAt": "2026-11-22T11:48:28Z"
+        "file": "HappyAgent-0.2.9286-beta.apk",
+        "size": 70174456,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9286-beta/HappyAgent-0.2.9286-beta.apk",
+        "updatedAt": "2026-12-16T08:47:59Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9203-beta",
-      "build": 9203,
+      "version": "v0.2.9284-beta",
+      "build": 9284,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-22",
-      "publishedAt": "2026-11-22T07:03:30Z",
+      "date": "2026-12-15",
+      "publishedAt": "2026-12-15T14:19:36Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9203-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9284-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9203-beta.apk",
-        "size": 71794009,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9203-beta/HappyAgent-0.2.9203-beta.apk",
-        "updatedAt": "2026-11-22T07:03:29Z"
+        "file": "HappyAgent-0.2.9284-beta.apk",
+        "size": 70174476,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9284-beta/HappyAgent-0.2.9284-beta.apk",
+        "updatedAt": "2026-12-15T14:19:35Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9201-beta",
-      "build": 9201,
+      "version": "v0.2.9282-beta",
+      "build": 9282,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-22",
-      "publishedAt": "2026-11-22T00:51:05Z",
+      "date": "2026-12-14",
+      "publishedAt": "2026-12-14T08:09:20Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9201-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9282-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9201-beta.apk",
-        "size": 71788725,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9201-beta/HappyAgent-0.2.9201-beta.apk",
-        "updatedAt": "2026-11-22T00:51:04Z"
+        "file": "HappyAgent-0.2.9282-beta.apk",
+        "size": 70174436,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9282-beta/HappyAgent-0.2.9282-beta.apk",
+        "updatedAt": "2026-12-14T08:09:19Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9199-beta",
-      "build": 9199,
+      "version": "v0.2.9280-beta",
+      "build": 9280,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-21",
-      "publishedAt": "2026-11-21T23:33:29Z",
+      "date": "2026-12-12",
+      "publishedAt": "2026-12-12T09:52:08Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9199-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9280-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9199-beta.apk",
-        "size": 71598169,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9199-beta/HappyAgent-0.2.9199-beta.apk",
-        "updatedAt": "2026-11-21T23:33:28Z"
+        "file": "HappyAgent-0.2.9280-beta.apk",
+        "size": 70174456,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9280-beta/HappyAgent-0.2.9280-beta.apk",
+        "updatedAt": "2026-12-12T09:52:08Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9197-beta",
-      "build": 9197,
+      "version": "v0.2.9278-beta",
+      "build": 9278,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-21",
-      "publishedAt": "2026-11-21T08:16:22Z",
+      "date": "2026-12-12",
+      "publishedAt": "2026-12-12T09:46:29Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9197-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9278-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9197-beta.apk",
-        "size": 71598145,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9197-beta/HappyAgent-0.2.9197-beta.apk",
-        "updatedAt": "2026-11-21T08:16:21Z"
+        "file": "HappyAgent-0.2.9278-beta.apk",
+        "size": 70174456,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9278-beta/HappyAgent-0.2.9278-beta.apk",
+        "updatedAt": "2026-12-12T09:46:28Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9195-beta",
-      "build": 9195,
+      "version": "v0.2.9276-beta",
+      "build": 9276,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-21",
-      "publishedAt": "2026-11-21T03:17:34Z",
+      "date": "2026-12-11",
+      "publishedAt": "2026-12-11T09:22:38Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9195-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9276-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9195-beta.apk",
-        "size": 71566741,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9195-beta/HappyAgent-0.2.9195-beta.apk",
-        "updatedAt": "2026-11-21T03:17:33Z"
+        "file": "HappyAgent-0.2.9276-beta.apk",
+        "size": 70166644,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9276-beta/HappyAgent-0.2.9276-beta.apk",
+        "updatedAt": "2026-12-11T09:22:37Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.2000095-beta",
-      "build": 2000095,
+      "version": "v0.2.9274-beta",
+      "build": 9274,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-21",
-      "publishedAt": "2026-11-21T02:22:04Z",
+      "date": "2026-12-10",
+      "publishedAt": "2026-12-10T19:42:24Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.2000095-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9274-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.2000095-beta.apk",
-        "size": 71566757,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000095-beta/HappyAgent-0.2.2000095-beta.apk",
-        "updatedAt": "2026-11-21T02:22:03Z"
+        "file": "HappyAgent-0.2.9274-beta.apk",
+        "size": 70166660,
+        "sizeText": "67 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9274-beta/HappyAgent-0.2.9274-beta.apk",
+        "updatedAt": "2026-12-10T19:42:23Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.2000093-beta",
-      "build": 2000093,
+      "version": "v0.2.9272-beta",
+      "build": 9272,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-21",
-      "publishedAt": "2026-11-21T02:09:33Z",
+      "date": "2026-12-10",
+      "publishedAt": "2026-12-10T07:50:22Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.2000093-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9272-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.2000093-beta.apk",
-        "size": 71566609,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000093-beta/HappyAgent-0.2.2000093-beta.apk",
-        "updatedAt": "2026-11-21T02:09:33Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9194-beta",
-      "build": 9194,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-21",
-      "publishedAt": "2026-11-21T00:08:23Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9194-beta (beta)",
-      "summary": "渠道：beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9194-beta.apk",
-        "size": 71392541,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9194-beta/HappyAgent-0.2.9194-beta.apk",
-        "updatedAt": "2026-11-21T00:08:22Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9193-beta",
-      "build": 9193,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-20",
-      "publishedAt": "2026-11-20T13:22:27Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9193-beta (beta)",
-      "summary": "渠道：beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9193-beta.apk",
-        "size": 71392557,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9193-beta/HappyAgent-0.2.9193-beta.apk",
-        "updatedAt": "2026-11-20T13:22:26Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9192-beta",
-      "build": 9192,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-20",
-      "publishedAt": "2026-11-20T00:49:01Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9192-beta (beta)",
-      "summary": "渠道：beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9192-beta.apk",
-        "size": 71392553,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9192-beta/HappyAgent-0.2.9192-beta.apk",
-        "updatedAt": "2026-11-20T00:49:00Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9191-beta",
-      "build": 9191,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-19",
-      "publishedAt": "2026-11-19T00:41:22Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9191-beta (beta)",
-      "summary": "渠道：beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9191-beta.apk",
-        "size": 71392537,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9191-beta/HappyAgent-0.2.9191-beta.apk",
-        "updatedAt": "2026-11-19T00:41:22Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9190-beta",
-      "build": 9190,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-18",
-      "publishedAt": "2026-11-18T14:09:44Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9190-beta (beta)",
-      "summary": "渠道：beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9190-beta.apk",
-        "size": 71392541,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9190-beta/HappyAgent-0.2.9190-beta.apk",
-        "updatedAt": "2026-11-18T14:09:43Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9189-beta",
-      "build": 9189,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-18",
-      "publishedAt": "2026-11-18T13:31:19Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9189-beta (beta)",
-      "summary": "渠道：beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9189-beta.apk",
-        "size": 71392553,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9189-beta/HappyAgent-0.2.9189-beta.apk",
-        "updatedAt": "2026-11-18T13:31:19Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9188-beta",
-      "build": 9188,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-14",
-      "publishedAt": "2026-11-14T03:38:55Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9188-beta (beta)",
-      "summary": "channel: beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9188-beta.apk",
-        "size": 71423229,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9188-beta/HappyAgent-0.2.9188-beta.apk",
-        "updatedAt": "2026-11-14T03:41:32Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9186-beta",
-      "build": 9186,
-      "channel": "beta",
-      "channelResolved": true,
-      "date": "2026-11-13",
-      "publishedAt": "2026-11-13T15:45:04Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9186-beta (beta)",
-      "summary": "渠道：beta",
-      "apk": {
-        "file": "HappyAgent-0.2.9186-beta.apk",
-        "size": 71392325,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9186-beta/HappyAgent-0.2.9186-beta.apk",
-        "updatedAt": "2026-11-13T15:45:02Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9160-dev",
-      "build": 9160,
-      "channel": "dev",
-      "channelResolved": true,
-      "date": "2026-11-07",
-      "publishedAt": "2026-11-07T03:26:32Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9160-dev (dev)",
-      "summary": "渠道：dev",
-      "apk": {
-        "file": "HappyAgent-0.2.9160-dev.apk",
-        "size": 71312630,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9160-dev/HappyAgent-0.2.9160-dev.apk",
-        "updatedAt": "2026-11-07T03:26:31Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.9140",
-      "build": 9140,
-      "channel": "dev",
-      "channelResolved": true,
-      "date": "2026-11-06",
-      "publishedAt": "2026-11-06T13:39:20Z",
-      "published": true,
-      "title": "开发版",
-      "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
-      "apk": {
-        "file": "HappyAgent-0.2.9140.apk",
-        "size": 72104856,
+        "file": "HappyAgent-0.2.9272-beta.apk",
+        "size": 71899618,
         "sizeText": "69 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9140/HappyAgent-0.2.9140.apk",
-        "updatedAt": "2026-11-06T13:39:32Z",
-        "sha256": "8cc8b046f306de5519e2b231c2db13759768ed565853c8a73ad4d81773351e9f"
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9272-beta/HappyAgent-0.2.9272-beta.apk",
+        "updatedAt": "2026-12-10T07:50:21Z"
       },
-      "notes": [
-        "DEV 构建"
-      ],
+      "notes": [],
       "source": "github",
-      "downloads": 2
+      "downloads": 0
     },
     {
-      "version": "v0.2.9121-beta",
-      "build": 9121,
+      "version": "v0.2.9270-beta",
+      "build": 9270,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-06",
-      "publishedAt": "2026-11-06T10:39:31Z",
+      "date": "2026-12-09",
+      "publishedAt": "2026-12-09T03:55:02Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9121-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9270-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9121-beta.apk",
-        "size": 71356466,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9121-beta/HappyAgent-0.2.9121-beta.apk",
-        "updatedAt": "2026-11-06T10:39:30Z"
+        "file": "HappyAgent-0.2.9270-beta.apk",
+        "size": 71899646,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9270-beta/HappyAgent-0.2.9270-beta.apk",
+        "updatedAt": "2026-12-09T03:55:01Z"
       },
       "notes": [],
       "source": "github",
-      "downloads": 1
+      "downloads": 0
     },
     {
-      "version": "v0.2.9120-beta",
-      "build": 9120,
+      "version": "v0.2.9268-beta",
+      "build": 9268,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T20:36:28Z",
+      "date": "2026-12-08",
+      "publishedAt": "2026-12-08T06:14:28Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9120-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9268-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9120-beta.apk",
-        "size": 71356462,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9120-beta/HappyAgent-0.2.9120-beta.apk",
-        "updatedAt": "2026-11-05T20:36:27Z"
+        "file": "HappyAgent-0.2.9268-beta.apk",
+        "size": 71899626,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9268-beta/HappyAgent-0.2.9268-beta.apk",
+        "updatedAt": "2026-12-08T06:14:27Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9119-beta",
-      "build": 9119,
+      "version": "v0.2.9266-beta",
+      "build": 9266,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T19:30:28Z",
+      "date": "2026-12-07",
+      "publishedAt": "2026-12-07T00:33:25Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9119-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9266-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9119-beta.apk",
-        "size": 71348294,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9119-beta/HappyAgent-0.2.9119-beta.apk",
-        "updatedAt": "2026-11-05T19:30:27Z"
+        "file": "HappyAgent-0.2.9266-beta.apk",
+        "size": 71899630,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9266-beta/HappyAgent-0.2.9266-beta.apk",
+        "updatedAt": "2026-12-07T00:33:24Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9118-beta",
-      "build": 9118,
+      "version": "v0.2.9264-beta",
+      "build": 9264,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T18:55:16Z",
+      "date": "2026-12-06",
+      "publishedAt": "2026-12-06T00:33:03Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.9118-beta (beta)",
+      "title": "Happy Phone Agent 0.2.9264-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.9118-beta.apk",
-        "size": 71336290,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9118-beta/HappyAgent-0.2.9118-beta.apk",
-        "updatedAt": "2026-11-05T18:55:15Z"
+        "file": "HappyAgent-0.2.9264-beta.apk",
+        "size": 71899638,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9264-beta/HappyAgent-0.2.9264-beta.apk",
+        "updatedAt": "2026-12-06T00:33:02Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.9117-dev",
-      "build": 9117,
-      "channel": "dev",
-      "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T18:26:57Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.9117-dev (dev)",
-      "summary": "渠道：dev",
-      "apk": {
-        "file": "HappyAgent-0.2.9117-dev.apk",
-        "size": 71312638,
-        "sizeText": "68 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9117-dev/HappyAgent-0.2.9117-dev.apk",
-        "updatedAt": "2026-11-05T18:26:56Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.2000092-beta",
-      "build": 2000092,
+      "version": "v0.2.9262-beta",
+      "build": 9262,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T13:48:28Z",
+      "date": "2026-12-05",
+      "publishedAt": "2026-12-05T01:15:58Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.2000092 (beta)",
+      "title": "Happy Phone Agent 0.2.9262-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.2000092-beta.apk",
-        "size": 34065237,
-        "sizeText": "32 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000092-beta/HappyAgent-0.2.2000092-beta.apk",
-        "updatedAt": "2026-11-05T13:48:27Z"
+        "file": "HappyAgent-0.2.9262-beta.apk",
+        "size": 71899630,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9262-beta/HappyAgent-0.2.9262-beta.apk",
+        "updatedAt": "2026-12-05T01:15:57Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.2000091-beta",
-      "build": 2000091,
+      "version": "v0.2.9260-beta",
+      "build": 9260,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T13:46:00Z",
+      "date": "2026-12-03",
+      "publishedAt": "2026-12-03T19:56:40Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.2000091 (beta)",
+      "title": "Happy Phone Agent 0.2.9260-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.2000091-beta.apk",
-        "size": 34065237,
-        "sizeText": "32 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000091-beta/HappyAgent-0.2.2000091-beta.apk",
-        "updatedAt": "2026-11-05T13:45:59Z"
+        "file": "HappyAgent-0.2.9260-beta.apk",
+        "size": 71899634,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9260-beta/HappyAgent-0.2.9260-beta.apk",
+        "updatedAt": "2026-12-03T19:56:39Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.2000090-beta",
-      "build": 2000090,
+      "version": "v0.2.9258-beta",
+      "build": 9258,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T13:04:15Z",
+      "date": "2026-12-02",
+      "publishedAt": "2026-12-02T15:19:57Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.2000090 (beta)",
+      "title": "Happy Phone Agent 0.2.9258-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.2000090-beta.apk",
-        "size": 34065229,
-        "sizeText": "32 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000090-beta/HappyAgent-0.2.2000090-beta.apk",
-        "updatedAt": "2026-11-05T13:04:15Z"
+        "file": "HappyAgent-0.2.9258-beta.apk",
+        "size": 71899634,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9258-beta/HappyAgent-0.2.9258-beta.apk",
+        "updatedAt": "2026-12-02T15:19:56Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.2000088-beta",
-      "build": 2000088,
+      "version": "v0.2.9256-beta",
+      "build": 9256,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T12:36:45Z",
+      "date": "2026-12-01",
+      "publishedAt": "2026-12-01T08:45:32Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.2000088 (beta)",
+      "title": "Happy Phone Agent 0.2.9256-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.2000088-beta.apk",
-        "size": 34065233,
-        "sizeText": "32 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000088-beta/HappyAgent-0.2.2000088-beta.apk",
-        "updatedAt": "2026-11-05T12:36:44Z"
+        "file": "HappyAgent-0.2.9256-beta.apk",
+        "size": 71899626,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9256-beta/HappyAgent-0.2.9256-beta.apk",
+        "updatedAt": "2026-12-01T08:45:31Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.1000085-dev",
-      "build": 1000085,
-      "channel": "dev",
-      "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T11:42:18Z",
-      "published": true,
-      "title": "Happy Phone Agent 0.2.1000085 (dev)",
-      "summary": "渠道：dev",
-      "apk": {
-        "file": "HappyAgent-0.2.1000085-dev.apk",
-        "size": 34065241,
-        "sizeText": "32 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.1000085-dev/HappyAgent-0.2.1000085-dev.apk",
-        "updatedAt": "2026-11-05T11:42:17Z"
-      },
-      "notes": [],
-      "source": "github",
-      "downloads": 0
-    },
-    {
-      "version": "v0.2.2000083-beta",
-      "build": 2000083,
+      "version": "v0.2.9254-beta",
+      "build": 9254,
       "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T11:29:07Z",
+      "date": "2026-11-30",
+      "publishedAt": "2026-11-30T00:41:36Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.2000083 (beta)",
+      "title": "Happy Phone Agent 0.2.9254-beta (beta)",
       "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.2000083-beta.apk",
-        "size": 34065237,
-        "sizeText": "32 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000083-beta/HappyAgent-0.2.2000083-beta.apk",
-        "updatedAt": "2026-11-05T11:29:06Z"
+        "file": "HappyAgent-0.2.9254-beta.apk",
+        "size": 71899610,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9254-beta/HappyAgent-0.2.9254-beta.apk",
+        "updatedAt": "2026-11-30T00:41:35Z"
       },
       "notes": [],
       "source": "github",
       "downloads": 0
     },
     {
-      "version": "v0.2.1000084-dev",
-      "build": 1000084,
-      "channel": "dev",
+      "version": "v0.2.9252-beta",
+      "build": 9252,
+      "channel": "beta",
       "channelResolved": true,
-      "date": "2026-11-05",
-      "publishedAt": "2026-11-05T11:28:59Z",
+      "date": "2026-11-28",
+      "publishedAt": "2026-11-28T23:56:15Z",
       "published": true,
-      "title": "Happy Phone Agent 0.2.1000084 (dev)",
-      "summary": "渠道：dev",
+      "title": "Happy Phone Agent 0.2.9252-beta (beta)",
+      "summary": "渠道：beta",
       "apk": {
-        "file": "HappyAgent-0.2.1000084-dev.apk",
-        "size": 34065237,
-        "sizeText": "32 MB",
-        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.1000084-dev/HappyAgent-0.2.1000084-dev.apk",
-        "updatedAt": "2026-11-05T11:28:58Z"
+        "file": "HappyAgent-0.2.9252-beta.apk",
+        "size": 71899630,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9252-beta/HappyAgent-0.2.9252-beta.apk",
+        "updatedAt": "2026-11-28T23:56:15Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9250-beta",
+      "build": 9250,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-28",
+      "publishedAt": "2026-11-28T01:36:49Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9250-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9250-beta.apk",
+        "size": 71899622,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9250-beta/HappyAgent-0.2.9250-beta.apk",
+        "updatedAt": "2026-11-28T01:36:49Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9248-beta",
+      "build": 9248,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-27",
+      "publishedAt": "2026-11-27T01:54:04Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9248-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9248-beta.apk",
+        "size": 71899634,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9248-beta/HappyAgent-0.2.9248-beta.apk",
+        "updatedAt": "2026-11-27T01:54:03Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9246-beta",
+      "build": 9246,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-26",
+      "publishedAt": "2026-11-26T15:50:52Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9246-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9246-beta.apk",
+        "size": 71899638,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9246-beta/HappyAgent-0.2.9246-beta.apk",
+        "updatedAt": "2026-11-26T15:50:51Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9244-beta",
+      "build": 9244,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-26",
+      "publishedAt": "2026-11-26T14:55:29Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9244-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9244-beta.apk",
+        "size": 71881812,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9244-beta/HappyAgent-0.2.9244-beta.apk",
+        "updatedAt": "2026-11-26T14:55:28Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9242-beta",
+      "build": 9242,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-26",
+      "publishedAt": "2026-11-26T12:05:08Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9242-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9242-beta.apk",
+        "size": 71881808,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9242-beta/HappyAgent-0.2.9242-beta.apk",
+        "updatedAt": "2026-11-26T12:05:07Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9240-beta",
+      "build": 9240,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-26",
+      "publishedAt": "2026-11-26T11:48:20Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9240-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9240-beta.apk",
+        "size": 71881796,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9240-beta/HappyAgent-0.2.9240-beta.apk",
+        "updatedAt": "2026-11-26T11:48:19Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9238-beta",
+      "build": 9238,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-26",
+      "publishedAt": "2026-11-26T01:55:58Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9238-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9238-beta.apk",
+        "size": 71881792,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9238-beta/HappyAgent-0.2.9238-beta.apk",
+        "updatedAt": "2026-11-26T01:55:57Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9236-beta",
+      "build": 9236,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-25",
+      "publishedAt": "2026-11-25T15:35:31Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9236-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9236-beta.apk",
+        "size": 71881764,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9236-beta/HappyAgent-0.2.9236-beta.apk",
+        "updatedAt": "2026-11-25T15:35:30Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9234-beta",
+      "build": 9234,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-25",
+      "publishedAt": "2026-11-25T14:38:58Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9234-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9234-beta.apk",
+        "size": 71876193,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9234-beta/HappyAgent-0.2.9234-beta.apk",
+        "updatedAt": "2026-11-25T14:38:58Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9232-beta",
+      "build": 9232,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-25",
+      "publishedAt": "2026-11-25T13:57:26Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9232-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9232-beta.apk",
+        "size": 71871781,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9232-beta/HappyAgent-0.2.9232-beta.apk",
+        "updatedAt": "2026-11-25T13:57:25Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9230-beta",
+      "build": 9230,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-25",
+      "publishedAt": "2026-11-25T02:44:43Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9230-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9230-beta.apk",
+        "size": 71866277,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9230-beta/HappyAgent-0.2.9230-beta.apk",
+        "updatedAt": "2026-11-25T02:44:43Z"
+      },
+      "notes": [],
+      "source": "github",
+      "downloads": 0
+    },
+    {
+      "version": "v0.2.9228-beta",
+      "build": 9228,
+      "channel": "beta",
+      "channelResolved": true,
+      "date": "2026-11-24",
+      "publishedAt": "2026-11-24T14:46:27Z",
+      "published": true,
+      "title": "Happy Phone Agent 0.2.9228-beta (beta)",
+      "summary": "渠道：beta",
+      "apk": {
+        "file": "HappyAgent-0.2.9228-beta.apk",
+        "size": 71866281,
+        "sizeText": "69 MB",
+        "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9228-beta/HappyAgent-0.2.9228-beta.apk",
+        "updatedAt": "2026-11-24T14:46:26Z"
       },
       "notes": [],
       "source": "github",
@@ -978,6 +975,36 @@ export const snapshot = {
     {
       "version": "v0.2.2000096",
       "date": "2026-11-21",
+      "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
+      "sections": []
+    },
+    {
+      "version": "v0.2.9277",
+      "date": "2026-12-12",
+      "summary": "浮层架构重构：新增浮层端口与 core/overlay、core/state、core/design、core/entry 分层；浮层显示设置迁入 data 层；新增页面记忆热点模型；主题色板与动效统一",
+      "sections": []
+    },
+    {
+      "version": "v0.2.9273",
+      "date": "2026-12-10",
+      "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
+      "sections": []
+    },
+    {
+      "version": "v0.2.9265",
+      "date": "2026-12-06",
+      "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
+      "sections": []
+    },
+    {
+      "version": "v0.2.9263",
+      "date": "2026-12-05",
+      "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
+      "sections": []
+    },
+    {
+      "version": "v0.2.9249",
+      "date": "2026-11-27",
       "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
       "sections": []
     },
@@ -2819,12 +2846,6 @@ export const snapshot = {
         "name": "about",
         "title": "关于项目",
         "group": "其他"
-      },
-      {
-        "path": "/admin",
-        "name": "admin",
-        "title": "管理后台",
-        "group": "其他"
       }
     ],
     "endpoints": [
@@ -2920,11 +2941,6 @@ export const snapshot = {
       },
       {
         "method": "GET",
-        "path": "/api/openapi",
-        "desc": "OpenAPI 3.1 规范（机器可读）"
-      },
-      {
-        "method": "GET",
         "path": "/api/download/latest",
         "desc": "重定向到最新版（GitHub / Gitee Release）"
       },
@@ -2952,216 +2968,6 @@ export const snapshot = {
         "method": "POST",
         "path": "/api/feedback",
         "desc": "客户端执行数据反馈（用户主动开启后上报）：只接收动作类型 / 成败 / 耗时 / token 用量等脱敏字段，不接收任务文本、输入内容、截图、包名与设备标识；返回 202 与记录 id"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/login",
-        "desc": "口令换取管理令牌"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/session",
-        "desc": "校验当前令牌是否有效"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/password",
-        "desc": "口令来源与安全状态（环境变量或后台设置）"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/password",
-        "desc": "修改管理口令，需提供当前口令；成功后旧令牌全部失效"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/overview",
-        "desc": "后台概览：计数 / 存储占用 / 最近操作"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/audit",
-        "desc": "操作留痕（最近 300 条）"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/content/:name",
-        "desc": "读取原始集合（site / features / releases / changelog / docs / faq / scenarios / roadmap）"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/content/:name",
-        "desc": "整包写入原始集合"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/site",
-        "desc": "整包更新站点元信息"
-      },
-      {
-        "method": "PATCH",
-        "path": "/api/admin/site",
-        "desc": "局部更新站点元信息（深合并）"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/features",
-        "desc": "整包替换功能特性列表"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/features",
-        "desc": "新增一条特性"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/features/:id",
-        "desc": "更新指定特性"
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/features/:id",
-        "desc": "删除指定特性"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/releases",
-        "desc": "发布新版本（可带 apk 文件名绑定）"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/releases/:version",
-        "desc": "更新版本信息"
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/releases/:version",
-        "desc": "删除版本"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/changelog",
-        "desc": "整包替换更新日志"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/changelog",
-        "desc": "新增一条更新日志"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/changelog/:version",
-        "desc": "更新指定版本日志"
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/changelog/:version",
-        "desc": "删除指定版本日志"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/docs",
-        "desc": "整包替换文档"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/docs",
-        "desc": "新增文档"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/docs/:slug",
-        "desc": "更新文档"
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/docs/:slug",
-        "desc": "删除文档"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/faq",
-        "desc": "整包替换 FAQ"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/faq",
-        "desc": "新增 FAQ"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/faq/:id",
-        "desc": "更新 FAQ"
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/faq/:id",
-        "desc": "删除 FAQ"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/scenarios",
-        "desc": "整包替换场景示例"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/scenarios",
-        "desc": "新增场景"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/scenarios/:id",
-        "desc": "更新场景"
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/scenarios/:id",
-        "desc": "删除场景"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/import/changelog",
-        "desc": "从 CHANGELOG.md 文本导入更新日志"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/ai",
-        "desc": "AI 问答配置（密钥打码，只回指纹）与知识库规模"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/admin/ai",
-        "desc": "保存 AI 问答配置；apiKey 留空表示不修改，clearKey=true 表示清除"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/ai/test",
-        "desc": "用当前表单值测一次连通性，返回延迟与模型回复"
-      },
-      {
-        "method": "POST",
-        "path": "/api/admin/ai/preview",
-        "desc": "预览一次提问实际注入给模型的项目资料与命中的来源"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/ai/logs",
-        "desc": "问答留痕：访客提问与回答（IP 已打码），支持 ?q=&page=&size="
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/ai/logs",
-        "desc": "清空问答留痕"
-      },
-      {
-        "method": "GET",
-        "path": "/api/admin/feedback",
-        "desc": "客户端反馈记录（最近两个月，默认 100 条）与统计：?limit="
-      },
-      {
-        "method": "DELETE",
-        "path": "/api/admin/feedback",
-        "desc": "清除反馈记录，可指定 ?month=YYYY-MM，缺省清空最近 12 个月"
       }
     ]
   },
@@ -3172,9 +2978,9 @@ export const snapshot = {
       "slug": "phtomt",
       "tagline": "让手机自己动手",
       "description": "Happy Phone Agent 是一款运行在 Android 上的 AI 智能体。你用一句自然语言描述目标，它自己观察屏幕、拆解步骤、动手执行——点按、滑动、输入、跳转，全程可见可接管，致力于用更便宜的ai实现更好的效果。",
-      "version": "0.2.9205-beta",
-      "buildNumber": 9205,
-      "updatedAt": "2026-11-21T02:51:15.129Z",
+      "version": "0.2.9286-beta",
+      "buildNumber": 9286,
+      "updatedAt": "2026-12-12T05:05:10.829Z",
       "links": {
         "github": "https://github.com/xkx121029/Phtomt",
         "gitee": "https://gitee.com/xkx1029/Phtomt",
@@ -3256,21 +3062,21 @@ export const snapshot = {
         }
       ],
       "latest": {
-        "version": "v0.2.9205-beta",
-        "build": 9205,
+        "version": "v0.2.9286-beta",
+        "build": 9286,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-22",
-        "publishedAt": "2026-11-22T11:48:28Z",
+        "date": "2026-12-16",
+        "publishedAt": "2026-12-16T08:48:00Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9205-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9286-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9205-beta.apk",
-          "size": 71796801,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9205-beta/HappyAgent-0.2.9205-beta.apk",
-          "updatedAt": "2026-11-22T11:48:28Z"
+          "file": "HappyAgent-0.2.9286-beta.apk",
+          "size": 70174456,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9286-beta/HappyAgent-0.2.9286-beta.apk",
+          "updatedAt": "2026-12-16T08:47:59Z"
         },
         "notes": [],
         "source": "github",
@@ -3504,210 +3310,210 @@ export const snapshot = {
     ],
     "releases": [
       {
-        "version": "v0.2.9205-beta",
-        "build": 9205,
+        "version": "v0.2.9286-beta",
+        "build": 9286,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-22",
-        "publishedAt": "2026-11-22T11:48:28Z",
+        "date": "2026-12-16",
+        "publishedAt": "2026-12-16T08:48:00Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9205-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9286-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9205-beta.apk",
-          "size": 71796801,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9205-beta/HappyAgent-0.2.9205-beta.apk",
-          "updatedAt": "2026-11-22T11:48:28Z"
+          "file": "HappyAgent-0.2.9286-beta.apk",
+          "size": 70174456,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9286-beta/HappyAgent-0.2.9286-beta.apk",
+          "updatedAt": "2026-12-16T08:47:59Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.9203-beta",
-        "build": 9203,
+        "version": "v0.2.9284-beta",
+        "build": 9284,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-22",
-        "publishedAt": "2026-11-22T07:03:30Z",
+        "date": "2026-12-15",
+        "publishedAt": "2026-12-15T14:19:36Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9203-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9284-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9203-beta.apk",
-          "size": 71794009,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9203-beta/HappyAgent-0.2.9203-beta.apk",
-          "updatedAt": "2026-11-22T07:03:29Z"
+          "file": "HappyAgent-0.2.9284-beta.apk",
+          "size": 70174476,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9284-beta/HappyAgent-0.2.9284-beta.apk",
+          "updatedAt": "2026-12-15T14:19:35Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.9201-beta",
-        "build": 9201,
+        "version": "v0.2.9282-beta",
+        "build": 9282,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-22",
-        "publishedAt": "2026-11-22T00:51:05Z",
+        "date": "2026-12-14",
+        "publishedAt": "2026-12-14T08:09:20Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9201-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9282-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9201-beta.apk",
-          "size": 71788725,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9201-beta/HappyAgent-0.2.9201-beta.apk",
-          "updatedAt": "2026-11-22T00:51:04Z"
+          "file": "HappyAgent-0.2.9282-beta.apk",
+          "size": 70174436,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9282-beta/HappyAgent-0.2.9282-beta.apk",
+          "updatedAt": "2026-12-14T08:09:19Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.9199-beta",
-        "build": 9199,
+        "version": "v0.2.9280-beta",
+        "build": 9280,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-21",
-        "publishedAt": "2026-11-21T23:33:29Z",
+        "date": "2026-12-12",
+        "publishedAt": "2026-12-12T09:52:08Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9199-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9280-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9199-beta.apk",
-          "size": 71598169,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9199-beta/HappyAgent-0.2.9199-beta.apk",
-          "updatedAt": "2026-11-21T23:33:28Z"
+          "file": "HappyAgent-0.2.9280-beta.apk",
+          "size": 70174456,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9280-beta/HappyAgent-0.2.9280-beta.apk",
+          "updatedAt": "2026-12-12T09:52:08Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.9197-beta",
-        "build": 9197,
+        "version": "v0.2.9278-beta",
+        "build": 9278,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-21",
-        "publishedAt": "2026-11-21T08:16:22Z",
+        "date": "2026-12-12",
+        "publishedAt": "2026-12-12T09:46:29Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9197-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9278-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9197-beta.apk",
-          "size": 71598145,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9197-beta/HappyAgent-0.2.9197-beta.apk",
-          "updatedAt": "2026-11-21T08:16:21Z"
+          "file": "HappyAgent-0.2.9278-beta.apk",
+          "size": 70174456,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9278-beta/HappyAgent-0.2.9278-beta.apk",
+          "updatedAt": "2026-12-12T09:46:28Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.9195-beta",
-        "build": 9195,
+        "version": "v0.2.9276-beta",
+        "build": 9276,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-21",
-        "publishedAt": "2026-11-21T03:17:34Z",
+        "date": "2026-12-11",
+        "publishedAt": "2026-12-11T09:22:38Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9195-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9276-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9195-beta.apk",
-          "size": 71566741,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9195-beta/HappyAgent-0.2.9195-beta.apk",
-          "updatedAt": "2026-11-21T03:17:33Z"
+          "file": "HappyAgent-0.2.9276-beta.apk",
+          "size": 70166644,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9276-beta/HappyAgent-0.2.9276-beta.apk",
+          "updatedAt": "2026-12-11T09:22:37Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.2000095-beta",
-        "build": 2000095,
+        "version": "v0.2.9274-beta",
+        "build": 9274,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-21",
-        "publishedAt": "2026-11-21T02:22:04Z",
+        "date": "2026-12-10",
+        "publishedAt": "2026-12-10T19:42:24Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.2000095-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9274-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.2000095-beta.apk",
-          "size": 71566757,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000095-beta/HappyAgent-0.2.2000095-beta.apk",
-          "updatedAt": "2026-11-21T02:22:03Z"
+          "file": "HappyAgent-0.2.9274-beta.apk",
+          "size": 70166660,
+          "sizeText": "67 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9274-beta/HappyAgent-0.2.9274-beta.apk",
+          "updatedAt": "2026-12-10T19:42:23Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.2000093-beta",
-        "build": 2000093,
+        "version": "v0.2.9272-beta",
+        "build": 9272,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-21",
-        "publishedAt": "2026-11-21T02:09:33Z",
+        "date": "2026-12-10",
+        "publishedAt": "2026-12-10T07:50:22Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.2000093-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9272-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.2000093-beta.apk",
-          "size": 71566609,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.2000093-beta/HappyAgent-0.2.2000093-beta.apk",
-          "updatedAt": "2026-11-21T02:09:33Z"
+          "file": "HappyAgent-0.2.9272-beta.apk",
+          "size": 71899618,
+          "sizeText": "69 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9272-beta/HappyAgent-0.2.9272-beta.apk",
+          "updatedAt": "2026-12-10T07:50:21Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.9194-beta",
-        "build": 9194,
+        "version": "v0.2.9270-beta",
+        "build": 9270,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-21",
-        "publishedAt": "2026-11-21T00:08:23Z",
+        "date": "2026-12-09",
+        "publishedAt": "2026-12-09T03:55:02Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9194-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9270-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9194-beta.apk",
-          "size": 71392541,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9194-beta/HappyAgent-0.2.9194-beta.apk",
-          "updatedAt": "2026-11-21T00:08:22Z"
+          "file": "HappyAgent-0.2.9270-beta.apk",
+          "size": 71899646,
+          "sizeText": "69 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9270-beta/HappyAgent-0.2.9270-beta.apk",
+          "updatedAt": "2026-12-09T03:55:01Z"
         },
         "notes": [],
         "source": "github",
         "downloads": 0
       },
       {
-        "version": "v0.2.9193-beta",
-        "build": 9193,
+        "version": "v0.2.9268-beta",
+        "build": 9268,
         "channel": "beta",
         "channelResolved": true,
-        "date": "2026-11-20",
-        "publishedAt": "2026-11-20T13:22:27Z",
+        "date": "2026-12-08",
+        "publishedAt": "2026-12-08T06:14:28Z",
         "published": true,
-        "title": "Happy Phone Agent 0.2.9193-beta (beta)",
+        "title": "Happy Phone Agent 0.2.9268-beta (beta)",
         "summary": "渠道：beta",
         "apk": {
-          "file": "HappyAgent-0.2.9193-beta.apk",
-          "size": 71392557,
-          "sizeText": "68 MB",
-          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9193-beta/HappyAgent-0.2.9193-beta.apk",
-          "updatedAt": "2026-11-20T13:22:26Z"
+          "file": "HappyAgent-0.2.9268-beta.apk",
+          "size": 71899626,
+          "sizeText": "69 MB",
+          "url": "https://github.com/xkx121029/Phtomt/releases/download/v0.2.9268-beta/HappyAgent-0.2.9268-beta.apk",
+          "updatedAt": "2026-12-08T06:14:27Z"
         },
         "notes": [],
         "source": "github",
@@ -3722,26 +3528,26 @@ export const snapshot = {
         "sections": []
       },
       {
-        "version": "v0.2.9214",
-        "date": "2026-11-20",
+        "version": "v0.2.9277",
+        "date": "2026-12-12",
+        "summary": "浮层架构重构：新增浮层端口与 core/overlay、core/state、core/design、core/entry 分层；浮层显示设置迁入 data 层；新增页面记忆热点模型；主题色板与动效统一",
+        "sections": []
+      },
+      {
+        "version": "v0.2.9273",
+        "date": "2026-12-10",
         "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
         "sections": []
       },
       {
-        "version": "v0.2.9201",
-        "date": "2026-11-14",
+        "version": "v0.2.9265",
+        "date": "2026-12-06",
         "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
         "sections": []
       },
       {
-        "version": "v0.2.9188",
-        "date": "2026-11-14",
-        "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
-        "sections": []
-      },
-      {
-        "version": "v0.2.9186",
-        "date": "2026-11-13",
+        "version": "v0.2.9263",
+        "date": "2026-12-05",
         "summary": "编码页工作区多会话与图谱视图；三页输入框 48dp 统一；Provider 通道分片传输 + 自动解绑重绑；对话页纯直答专用系统提示；新手教程反复弹出根因修复；Termux 权限与自检",
         "sections": []
       }

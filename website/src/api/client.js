@@ -3,20 +3,17 @@ import { applySiteMeta } from '../lib/siteMeta.js'
 /**
  * API 客户端。
  *
- * 两条运行路径：
- *  - 有后端（Express 托管 / Vite 代理）：所有内容走 /api/*，后台可写。
- *  - 静态导出：没有后端时读操作回落到构建期快照、写操作直接抛错；
- *    若构建时注入了 VITE_API_BASE（GitHub Pages 回连主站），则照常走真实接口，
- *    仅在接口不可达时回落到快照。
+ * 官网只有一种部署形态：GitHub Pages 静态站 + 同域名的 Cloudflare Worker（只接管 /api/*）。
+ * 读接口走 Worker；Worker 不可达时回落到构建期快照，页面不至于白屏。
+ * 没有管理后台，也就没有写接口与鉴权。
  */
 
-const TOKEN_KEY = 'phtomt-admin-token'
-/** 构建期注入的主站地址：静态托管（GitHub Pages）靠它回连后端 */
+/** 构建期注入的 API 地址：静态托管（GitHub Pages）靠它回连 Worker */
 const remoteApiBase = String(import.meta.env.VITE_API_BASE || '').trim().replace(/\/$/, '')
 export const isStaticBuild = Boolean(__STATIC_EXPORT__)
-/** 静态导出但配置了主站地址：读写真接口，只有接口不可达才回快照 */
+/** 静态导出但配置了 API 地址：读真接口，只有接口不可达才回快照 */
 export const hasRemoteApi = Boolean(remoteApiBase)
-/** 纯静态、没有任何后端：读走快照，写操作与问答直接拒绝 */
+/** 纯静态、没有任何后端：读走快照，问答直接拒绝 */
 export const staticOnly = isStaticBuild && !hasRemoteApi
 
 /** 接口根地址（未配置时为空串，即同源） */
@@ -27,7 +24,7 @@ export function apiBaseUrl() {
 /**
  * 构建期内容快照（216KB）。
  *
- * 它只在「静态导出」或「后端不可达」两条路上用到，却曾被静态 import 进本模块——
+ * 它只在「静态导出」或「接口不可达」两条路上用到，却曾被静态 import 进本模块——
  * 而 SiteHeader / SiteFooter（App.vue 常驻组件）都 import 了本模块，于是整包快照
  * 被打进关键路径，入口包因此到 217KB。改成按需动态 import：正常访问永远不加载它。
  */
@@ -38,7 +35,7 @@ function loadSnapshot() {
 }
 
 /**
- * 服务端把首屏聚合数据直接烘进了 HTML（window.__PHT_BOOTSTRAP__，见 server/lib/htmlShell.js）。
+ * 构建期把首屏聚合数据直接写进了 HTML（window.__PHT_BOOTSTRAP__，见 scripts/static-post.mjs）。
  * 命中就不必再等一次 /api/bootstrap 往返，首屏内容与 JS 同时到达。
  */
 function injectedBootstrap() {
@@ -56,42 +53,14 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY) || ''
-  } catch {
-    return ''
-  }
-}
-
-export function setToken(token) {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token)
-    else localStorage.removeItem(TOKEN_KEY)
-  } catch {
-    /* 隐私模式下 localStorage 可能不可用，忽略即可 */
-  }
-}
-
 const base = () => remoteApiBase
 
-async function request(path, { method = 'GET', body, auth = false } = {}) {
-  const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (auth) {
-    const token = getToken()
-    if (token) headers.Authorization = `Bearer ${token}`
-  }
-
+async function request(path) {
   let res
   try {
-    res = await fetch(`${base()}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    })
+    res = await fetch(`${base()}${path}`)
   } catch (err) {
-    throw new ApiError('无法连接到服务，请确认后端已启动', 0, 'network')
+    throw new ApiError('无法连接到服务，请稍后再试', 0, 'network')
   }
 
   const text = await res.text()
@@ -111,25 +80,7 @@ async function request(path, { method = 'GET', body, auth = false } = {}) {
 }
 
 export const api = {
-  get: (path) => request(path),
-  adminGet: (path) => request(path, { auth: true }),
-  post: (path, body, auth = false) => request(path, { method: 'POST', body, auth }),
-  put: (path, body, auth = false) => request(path, { method: 'PUT', body, auth }),
-  patch: (path, body, auth = false) => request(path, { method: 'PATCH', body, auth }),
-  del: (path, auth = false) => request(path, { method: 'DELETE', auth }),
-
-  /** multipart 上传：不能设 Content-Type，交给浏览器带 boundary */
-  async upload(path, file, field = 'file') {
-    const form = new FormData()
-    form.append(field, file)
-    const headers = {}
-    const token = getToken()
-    if (token) headers.Authorization = `Bearer ${token}`
-    const res = await fetch(`${base()}${path}`, { method: 'POST', headers, body: form })
-    const payload = await res.json().catch(() => null)
-    if (!res.ok) throw new ApiError(payload?.message || '上传失败', res.status, payload?.error)
-    return payload
-  }
+  get: (path) => request(path)
 }
 
 /**
@@ -161,7 +112,7 @@ export const assistant = {
       })
     } catch (err) {
       if (err?.name === 'AbortError') throw err
-      throw new ApiError('无法连接到服务，请确认后端已启动', 0, 'network')
+      throw new ApiError('无法连接到服务，请稍后再试', 0, 'network')
     }
 
     // 上游没配好、被限流这类情况在 SSE 开始之前就已经是普通 JSON 错误了

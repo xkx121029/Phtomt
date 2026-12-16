@@ -4,9 +4,10 @@ import vue from '@vitejs/plugin-vue'
 
 /**
  * 两种构建目标：
- *  - 默认（`npm run build`）：产物交给 Express 托管，base 为 `/`，前端走 history 路由。
- *  - 静态导出（`npm run build:static`，供 GitHub Pages / Gitee Pages）：
- *    没有后端，改为 hash 路由 + 相对 base，所有内容从 `src/data/fallback.js` 快照读取。
+ *  - 默认（`npm run build`）：本地预览用，base 为 `/`，前端走 history 路由。
+ *  - 静态导出（`npm run build:static`，供 GitHub Pages）：
+ *    没有后端，改为 hash 路由 + 相对 base，所有内容从 `src/data/fallback.js` 快照读取；
+ *    同域名的 `/api/*` 由 Cloudflare Worker 接管（见 website/worker）。
  */
 const staticExport = process.env.STATIC_EXPORT === '1'
 
@@ -34,9 +35,6 @@ export default defineConfig({
     }
   },
   server: {
-    port: 5173,
-    proxy: {
-      '/api': { target: 'http://127.0.0.1:5180', changeOrigin: true }
-    }
+    port: 5173
   }
 })
