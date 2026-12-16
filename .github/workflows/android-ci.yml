@@ -236,6 +236,10 @@ jobs:
         # 判据索引表的 file:line 锚点校验：函数改名或代码挪位之后，锚点仍然"存在"
         # 但指向了别的代码 —— 只有这条机械校验能发现。本地一直跑（check 依赖它），
         # CI 从来没跑过，所以文档与代码脱节在 CI 上无人拦。
+        #
+        # 注意：`docs/**` 在 paths-ignore 里，所以「只改 docs 修锚点」的提交不会触发本工作流。
+        # 修完锚点后要么等下一次带代码的提交，要么手动 workflow_dispatch 重跑一次，
+        # 否则这条闸门在 CI 上永远停在修复前的红。
         run: ./gradlew :app:checkDocAnchors --stacktrace
 
       - name: Release variant gates (R8 + lintVital)
