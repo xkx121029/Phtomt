@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +85,12 @@ fun DebugScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
     // 进入调试页时刷新能力/权限状态，保证「能力缺失提示条」准确
     LaunchedEffect(Unit) { runCatching { vm.refreshPermissions(context) } }
+
+    // 调试页可见性：只有在这里打开时才让引擎每步补抓留档截图，其余时间省掉这次全屏截图
+    DisposableEffect(Unit) {
+        vm.setDebugPanelVisible(true)
+        onDispose { vm.setDebugPanelVisible(false) }
+    }
 
     // 用端侧视觉对本次任务所有截图画框的结果（step → 框选图）
     var annotatedMap by remember { mutableStateOf<Map<Int, android.graphics.Bitmap>>(emptyMap()) }

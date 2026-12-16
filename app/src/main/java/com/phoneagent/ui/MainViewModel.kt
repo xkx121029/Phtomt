@@ -122,6 +122,9 @@ class MainViewModel(
     val metrics: StateFlow<AgentMetrics> get() = agentDomain.metrics
     val executionHistory: StateFlow<List<StepRecord>> get() = agentDomain.executionHistory
     val stepShot: StateFlow<com.phoneagent.device.vision.StepShot> get() = agentDomain.stepShot
+
+    /** 调试页可见性：进入/离开调试页时设置，避免后台每步白抓一张留档截图 */
+    fun setDebugPanelVisible(visible: Boolean) = agentDomain.setDebugPanelVisible(visible)
     val traces: StateFlow<List<com.phoneagent.device.vision.StepTrace>> get() = agentDomain.traces
     /** 任务会话归档（Agent 页侧边栏）：最新一次任务在最前 */
     val taskSessions: StateFlow<List<com.phoneagent.engine.TaskSession>> get() = agentDomain.taskSessions

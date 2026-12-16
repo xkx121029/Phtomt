@@ -424,6 +424,15 @@ internal class EngineStore {
     var stepShotRegions: List<com.phoneagent.device.vision.DetectedControl>? = null
 
     /**
+     * 调试页是否在前台（由界面在进入/离开调试页时设置）。
+     *
+     * 留档截图是纯展示：调试页没打开时没人看这张图，每步补抓一帧全屏截图（IPC + 解码）
+     * 只是白付一次开销。只有调试页可见时才补抓，其余情况只留文字说明。
+     */
+    @Volatile
+    var debugPanelVisible: Boolean = false
+
+    /**
      * 把「属于一次任务」的纯数据归零。
      *
      * 之所以放在这里而不是 AgentEngine：这些字段就声明在本类里，复位逻辑与声明相邻，

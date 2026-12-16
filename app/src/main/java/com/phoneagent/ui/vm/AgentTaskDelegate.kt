@@ -48,6 +48,9 @@ class AgentTaskDelegate(
     val metrics: StateFlow<AgentMetrics> by lazy { engine.metrics }
     val executionHistory: StateFlow<List<StepRecord>> by lazy { engine.executionHistory }
     val stepShot: StateFlow<StepShot> by lazy { engine.stepShot }
+
+    /** 调试页可见性：进入/离开调试页时设置，决定引擎是否每步补抓留档截图 */
+    fun setDebugPanelVisible(visible: Boolean) = engine.setDebugPanelVisible(visible)
     val traces: StateFlow<List<StepTrace>> by lazy { engine.traces }
     /** 任务会话归档（Agent 页侧边栏）：最新一次任务在最前 */
     val taskSessions: StateFlow<List<TaskSession>> by lazy { engine.taskSessions }

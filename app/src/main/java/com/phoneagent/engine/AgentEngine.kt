@@ -669,6 +669,16 @@ class AgentEngine(
     private val _stepShot by store::stepShot
     val executionHistory: StateFlow<List<StepRecord>> get() = _executionHistory.asStateFlow()
     val stepShot: StateFlow<StepShot> get() = _stepShot.asStateFlow()
+
+    /**
+     * 调试页可见性：由界面在进入/离开调试页时设置。
+     *
+     * 留档截图是纯展示，调试页没打开时没人看它——每步补抓一帧全屏截图（IPC + 解码）
+     * 只是白付一次开销。只有可见时才补抓，见 [stepShotCapture]。
+     */
+    fun setDebugPanelVisible(visible: Boolean) {
+        store.debugPanelVisible = visible
+    }
     private val _traces by store::traces
     val traces: StateFlow<List<com.phoneagent.device.vision.StepTrace>> get() = _traces.asStateFlow()
 
@@ -1837,9 +1847,14 @@ class AgentEngine(
         // 云端执行文档：任务命中的标准操作流程。规划阶段已注入过一次，这里用**当前前台包名**再匹配一次——
         // 任务中途才切进目标应用（比如先在外卖 App 下单、跳到支付宝付款）时也能拿到对应手册。
         // 正文有磁盘缓存，正常情况下是本地读取，不增加决策延迟；离线/失败有一分钟冷却（见 AgentDocRepository）。
+        // 但索引过期/正文缺失时会真打网络（callTimeout 20s），必须和方法文档同一档超时：
+        // 文档只是增强信息，不能反过来把决策拖住。
         val docHint = if (settingsVal.docSyncEnabled) {
-            runCatching { docRepository?.docsFor(task, snapshot.packageName, settingsVal) }.getOrNull()
-                ?.takeIf { it.isNotEmpty() }
+            withTimeoutOrNull(METHOD_DOC_STEP_TIMEOUT_MS) {
+                tryOrNull("执行文档检索失败") {
+                    docRepository?.docsFor(task, snapshot.packageName, settingsVal)
+                }
+            }?.takeIf { it.isNotEmpty() }
                 ?.let { AgentPrompts.docsBlock(currentLang, it) }
                 .orEmpty()
         } else ""
@@ -2769,9 +2784,14 @@ class AgentEngine(
         // 不能让展示链路的问题把人拖进任务异常终止
         tryOrNull("步骤留档失败") {
             // 本步没有截图（复用快照路径 / 未开启截图 / 端侧决策）时补抓一帧：
-            // 抓帧只是 IPC + 解码（几十毫秒），比一次视觉推理便宜两个数量级
+            // 抓帧只是 IPC + 解码（几十毫秒），比一次视觉推理便宜两个数量级。
+            // 但调试页没打开时没人看这张图——不补抓，省掉每步一次全屏截图。
             val shot = store.stepShotScreenshot
-                ?: tryOrNull("截图失败") { com.phoneagent.device.screen.ScreenCapture.capture() }
+                ?: if (store.debugPanelVisible) {
+                    tryOrNull("截图失败") { com.phoneagent.device.screen.ScreenCapture.capture() }
+                } else {
+                    null
+                }
             // 控件只在决策段真的识别过时才有；没有就只放原图，绝不为了画框补跑一次推理
             val controls = store.stepShotRegions
             val annotated = if (shot != null && !controls.isNullOrEmpty()) {
