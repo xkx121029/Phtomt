@@ -1,5 +1,10 @@
 package com.phoneagent.data.prefs
 
+import com.phoneagent.core.ai.Endpoint
+import com.phoneagent.core.ai.ModelAssignment
+import com.phoneagent.core.ai.ModelCatalogCodec
+import com.phoneagent.core.ai.ModelConfig
+import com.phoneagent.core.ai.ModelRole
 import com.phoneagent.core.ai.ModelTrust
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,14 +24,25 @@ class ModelConfigGateTest {
     private val apiKey = "sk-test-1234567890"
     private val model = "glm-4.7-flash"
 
+    /** 主模型配置：一个端点 + 一条主模型分配 */
+    private fun config(
+        baseUrl: String = this.baseUrl,
+        apiKey: String = this.apiKey,
+        model: String = this.model,
+    ): ModelConfig {
+        val id = ModelCatalogCodec.endpointId(baseUrl)
+        return ModelConfig(
+            endpoints = listOf(Endpoint(id = id, baseUrl = baseUrl, apiKey = apiKey)),
+            assignments = mapOf(ModelRole.MAIN.key to ModelAssignment(endpointId = id, model = model)),
+        )
+    }
+
     private fun settings(
         verifyOk: Boolean? = null,
         verifyError: String = "",
         verifyTargetKey: String = apiKey,
     ) = AppSettings.Settings(
-        apiBaseUrl = baseUrl,
-        apiKey = apiKey,
-        model = model,
+        modelConfig = config(),
         modelVerifyTarget = if (verifyOk == null) "" else ModelTrust.fingerprint(baseUrl, model, verifyTargetKey),
         modelVerifyAt = if (verifyOk == null) 0L else 1_766_000_000_000L,
         modelVerifyOk = verifyOk == true,
@@ -52,7 +68,12 @@ class ModelConfigGateTest {
 
     @Test
     fun `填了 Key 但没填地址仍然按未配置拦`() {
-        val problem = AppSettings.Settings(apiBaseUrl = "", apiKey = apiKey).configProblem
+        // 端点有 Key 但地址为空：地址缺失必须优先报出来
+        val cfg = ModelConfig(
+            endpoints = listOf(Endpoint(id = "unset", baseUrl = "", apiKey = apiKey)),
+            assignments = mapOf(ModelRole.MAIN.key to ModelAssignment(endpointId = "unset", model = model)),
+        )
+        val problem = AppSettings.Settings(modelConfig = cfg).configProblem
         assertEquals("还没有填写接口地址。请到「设置 → 模型与接入」填写后再下达任务。", problem)
     }
 

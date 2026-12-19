@@ -2,6 +2,7 @@ package com.phoneagent.ui.agent
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import com.phoneagent.core.ai.ModelRole
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -568,13 +569,15 @@ fun AgentScreen(
                                         val ep = endpointId?.let { id ->
                                             settings.endpoints.firstOrNull { it.id == id }
                                         }
-                                        vm.saveSettings(
-                                            settings.copy(
-                                                model = name,
-                                                apiBaseUrl = ep?.baseUrl ?: settings.apiBaseUrl,
-                                                apiKey = ep?.apiKey ?: settings.apiKey,
-                                            ),
-                                        )
+                                        // 模型配置只改 ModelConfig：端点存在则把主模型指过去，否则只换模型名
+                                        val cfg = if (ep != null) {
+                                            settings.modelConfig
+                                                .withEndpointId(ModelRole.MAIN, ep.id)
+                                                .withModel(ModelRole.MAIN, name)
+                                        } else {
+                                            settings.modelConfig.withModel(ModelRole.MAIN, name)
+                                        }
+                                        vm.saveSettings(settings.copy(modelConfig = cfg))
                                     },
                                     onPickMode = { mode -> vm.saveSettings(settings.copy(actionMode = mode)) },
                                     modifier = Modifier.fillMaxWidth(),

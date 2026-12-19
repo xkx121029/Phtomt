@@ -18,6 +18,9 @@ import com.phoneagent.core.ai.CatalogModel
 import com.phoneagent.core.ai.Endpoint
 import com.phoneagent.core.ai.GlmDefaults
 import com.phoneagent.core.ai.ModelCatalogCodec
+import com.phoneagent.core.ai.ModelConfig
+import com.phoneagent.core.ai.ModelConfigCodec
+import com.phoneagent.core.ai.ModelRole
 import com.phoneagent.core.security.SecretCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,9 +83,13 @@ class AppSettings(private val context: Context) {
     private val cache = SettingsCache(context.agentStore.data, ::decode, cacheScope)
 
     data class Settings(
-        val apiBaseUrl: String = GlmDefaults.BASE_URL,
-        val apiKey: String = "",
-        val model: String = GlmDefaults.MODEL,
+        /**
+         * 模型配置的唯一真源：端点表 + 模型库 + 职责分配。
+         *
+         * 下面的 apiBaseUrl / apiKey / model / vision* / reason* / asr* / endpoints / catalog
+         * 全部由它派生，不再单独落盘——旧版本那套「扁平槽 + 端点表」双轨正是漂移的来源。
+         */
+        val modelConfig: ModelConfig = ModelConfig(),
         // ---- 主模型的验证记录：填了 Key 不等于能用，具体状态见 [modelTrust] ----
         /** 最近一次连接验证所对应的配置指纹（[com.phoneagent.core.ai.ModelTrust.fingerprint]），空 = 从未验证 */
         val modelVerifyTarget: String = "",
@@ -118,9 +125,6 @@ class AppSettings(private val context: Context) {
         /** 提示词语言：CN / EN */
         val promptLanguage: String = "CN",
         // ---- 视觉模型：主模型不支持图片时，用此模型描述截图 + 定位点击坐标 ----
-        val visionBaseUrl: String = GlmDefaults.BASE_URL,
-        val visionModel: String = GlmDefaults.VISION_MODEL,
-        val visionApiKey: String = "",
         val visionEnabled: Boolean = true,
         /** 视觉读图模式：CLOUD=仅云端 | LOCAL=仅本地OCR | AUTO=优先云端失败回退本地 */
         val visionMode: String = "AUTO",
@@ -128,17 +132,8 @@ class AppSettings(private val context: Context) {
         val enableExternalVision: Boolean = true,
         /** 混合路由：启用后按任务复杂度分流——简单任务（元素树可读）用端侧 3B，复杂任务（元素稀疏/需理解）走云端视觉 */
         val smartVisionRoute: Boolean = true,
-        // ---- 思考模型：规划/重规划等复杂任务时使用（如开启 thinking 的 glm-4.7-flash） ----
-        val reasonBaseUrl: String = GlmDefaults.BASE_URL,
-        val reasonModel: String = GlmDefaults.REASON_MODEL,
-        val reasonApiKey: String = "",
         /** 链路聚合：启用后思考模型参与规划等复杂任务（可选增强，默认关闭） */
         val enableChain: Boolean = false,
-        // ---- 语音输入：OpenAI 兼容 /audio/transcriptions 端点（硅基流动 / Groq / 自建 whisper 均适用）----
-        // baseUrl 为空 = 未配置，语音输入回退系统 SpeechRecognizer
-        val asrBaseUrl: String = "",
-        val asrModel: String = "",
-        val asrApiKey: String = "",
         /** 主模型是否支持思考能力：开启后规划等复杂任务直接用主模型 + thinking，无需独立思考模型 */
         val mainThinking: Boolean = false,
         /** 模型链路顺序：main / vision / reason（图形化拖动自定义） */
@@ -234,11 +229,6 @@ class AppSettings(private val context: Context) {
          * 冷启动 / 从后台彻底退出后重开时落到该 Tab；被隐藏的 Tab 由 UI 层回落首页。
          */
         val defaultTab: String = "home",
-        // ---- 模型库：端点（API 地址 + Key）→ 模型（带能力）→ 职责分配（主 / 视觉 / 思考） ----
-        /** 已配置的 API 端点（存 JSON 字符串；空表示从未写过，读取时由旧三槽合成） */
-        val endpoints: List<Endpoint> = emptyList(),
-        /** 模型库（存 JSON 字符串，能力徽章来自真实请求探测） */
-        val catalog: List<CatalogModel> = emptyList(),
         /** 主模型自身能识图时，跳过"视觉模型把截图转成文字描述"这一步（只省描述，不影响坐标框选） */
         val skipVisionDescWhenMainSees: Boolean = true,
         // ---- 自动更新：向官网查询新版本，频道决定可接收的发布档位 ----
@@ -298,6 +288,65 @@ class AppSettings(private val context: Context) {
          */
         val agentSurface: String = AgentSurface.UNIFIED,
     ) {
+        // ==================== 模型配置派生视图 ====================
+        // 下面这些字段不再单独落盘，全部从 [modelConfig] 派生。
+        // 「有没有显式配置过」决定是否回落默认值：从未配置 → 用 GlmDefaults；
+        // 用户显式清空（分配存在但地址为空）→ 保持空，让 configProblem 能如实报「没填」。
+
+        /** 主模型 API 地址；从未配置过时回落默认端点 */
+        val apiBaseUrl: String
+            get() = if (modelConfig.hasAssignment(ModelRole.MAIN)) modelConfig.baseUrlOf(ModelRole.MAIN)
+            else GlmDefaults.BASE_URL
+
+        /** 主模型 API Key；由主模型所属端点提供 */
+        val apiKey: String get() = modelConfig.apiKeyOf(ModelRole.MAIN)
+
+        /** 主模型名；从未配置过时回落默认模型 */
+        val model: String
+            get() = if (modelConfig.hasAssignment(ModelRole.MAIN)) modelConfig.modelOf(ModelRole.MAIN)
+            else GlmDefaults.MODEL
+
+        /** 视觉模型 API 地址；从未配置过时回落默认端点 */
+        val visionBaseUrl: String
+            get() = if (modelConfig.hasAssignment(ModelRole.VISION)) modelConfig.baseUrlOf(ModelRole.VISION)
+            else GlmDefaults.BASE_URL
+
+        /** 视觉模型名；从未配置过时回落默认视觉模型 */
+        val visionModel: String
+            get() = if (modelConfig.hasAssignment(ModelRole.VISION)) modelConfig.modelOf(ModelRole.VISION)
+            else GlmDefaults.VISION_MODEL
+
+        /** 视觉模型 API Key；由视觉模型所属端点提供 */
+        val visionApiKey: String get() = modelConfig.apiKeyOf(ModelRole.VISION)
+
+        /** 思考模型 API 地址；从未配置过时回落默认端点 */
+        val reasonBaseUrl: String
+            get() = if (modelConfig.hasAssignment(ModelRole.REASON)) modelConfig.baseUrlOf(ModelRole.REASON)
+            else GlmDefaults.BASE_URL
+
+        /** 思考模型名；从未配置过时回落默认思考模型 */
+        val reasonModel: String
+            get() = if (modelConfig.hasAssignment(ModelRole.REASON)) modelConfig.modelOf(ModelRole.REASON)
+            else GlmDefaults.REASON_MODEL
+
+        /** 思考模型 API Key；由思考模型所属端点提供 */
+        val reasonApiKey: String get() = modelConfig.apiKeyOf(ModelRole.REASON)
+
+        /** 语音识别 API 地址；空 = 未配置，回退系统识别 */
+        val asrBaseUrl: String get() = modelConfig.baseUrlOf(ModelRole.ASR)
+
+        /** 语音识别模型名 */
+        val asrModel: String get() = modelConfig.modelOf(ModelRole.ASR)
+
+        /** 语音识别 API Key */
+        val asrApiKey: String get() = modelConfig.apiKeyOf(ModelRole.ASR)
+
+        /** 已配置的 API 端点（模型库第一层） */
+        val endpoints: List<Endpoint> get() = modelConfig.endpoints
+
+        /** 模型库（能力徽章来自真实请求探测） */
+        val catalog: List<CatalogModel> get() = modelConfig.catalog
+
         /**
          * 主模型配置的可信度四态（未配置 / 未验证 / 已验证 / 验证失败）。
          *
@@ -341,6 +390,13 @@ class AppSettings(private val context: Context) {
     }
 
     private object Keys {
+        /**
+         * 模型配置唯一真源（端点 + 模型库 + 职责分配，整份 JSON）。
+         *
+         * 下面的 BASE_URL / API_KEY / MODEL / VISION_* / REASON_* / ASR_* / ENDPOINTS / CATALOG
+         * 只作为**降级镜像**继续写入：读取侧优先本键，旧版本回退时仍能读到配置。
+         */
+        val MODEL_CONFIG = stringPreferencesKey("model_config")
         val BASE_URL = stringPreferencesKey("api_base_url")
         val API_KEY = stringPreferencesKey("api_key")
         val MODEL = stringPreferencesKey("model")
@@ -475,45 +531,57 @@ class AppSettings(private val context: Context) {
     // 因此按仓库惯例对「长/复杂」定点豁免，避免为过闸门把 Settings 的一个个字段拆成八个 helper
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     private fun decode(prefs: Preferences): Settings {
-        // 旧三槽（主 / 视觉 / 思考）的扁平字段仍是引擎契约，这里先取出来，既构造 Settings 也用于模型库合成。
+        // 旧扁平字段仍读出来：只在「没有 model_config」时用于一次性迁移。
         // 敏感字段统一过 SecretCodec.decrypt：老版本写下的明文没有前缀，会原样返回，升级不失效
-        val apiBaseUrl = prefs[Keys.BASE_URL] ?: GlmDefaults.BASE_URL
-        val apiKey = SecretCodec.decrypt(prefs[Keys.API_KEY] ?: "")
-        val model = prefs[Keys.MODEL] ?: GlmDefaults.MODEL
-        val visionBaseUrl = prefs[Keys.VISION_BASE_URL] ?: GlmDefaults.BASE_URL
-        val visionModel = prefs[Keys.VISION_MODEL] ?: GlmDefaults.VISION_MODEL
-        val visionApiKey = SecretCodec.decrypt(prefs[Keys.VISION_API_KEY] ?: "")
-        val reasonBaseUrl = prefs[Keys.REASON_BASE_URL] ?: GlmDefaults.BASE_URL
-        val reasonModel = prefs[Keys.REASON_MODEL] ?: GlmDefaults.REASON_MODEL
-        val reasonApiKey = SecretCodec.decrypt(prefs[Keys.REASON_API_KEY] ?: "")
+        val legacyApiBaseUrl = prefs[Keys.BASE_URL] ?: GlmDefaults.BASE_URL
+        val legacyApiKey = SecretCodec.decrypt(prefs[Keys.API_KEY] ?: "")
+        val legacyModel = prefs[Keys.MODEL] ?: GlmDefaults.MODEL
+        val legacyVisionBaseUrl = prefs[Keys.VISION_BASE_URL] ?: GlmDefaults.BASE_URL
+        val legacyVisionModel = prefs[Keys.VISION_MODEL] ?: GlmDefaults.VISION_MODEL
+        val legacyVisionApiKey = SecretCodec.decrypt(prefs[Keys.VISION_API_KEY] ?: "")
+        val legacyReasonBaseUrl = prefs[Keys.REASON_BASE_URL] ?: GlmDefaults.BASE_URL
+        val legacyReasonModel = prefs[Keys.REASON_MODEL] ?: GlmDefaults.REASON_MODEL
+        val legacyReasonApiKey = SecretCodec.decrypt(prefs[Keys.REASON_API_KEY] ?: "")
+        val legacyAsrBaseUrl = prefs[Keys.ASR_BASE_URL] ?: ""
+        val legacyAsrModel = prefs[Keys.ASR_MODEL] ?: ""
+        val legacyAsrApiKey = SecretCodec.decrypt(prefs[Keys.ASR_API_KEY] ?: "")
 
-        // 模型库：从未写过（键为空）才由老配置合成 —— 纯函数、不写回，避免读时写竞态；
-        // 用户手动删空后存的是 "[]"（非空字符串），不会被误当作"没写过"而复活
-        val endpointsRaw = prefs[Keys.ENDPOINTS]
-        val (endpoints, catalog) = if (endpointsRaw.isNullOrBlank()) {
-            ModelCatalogCodec.migrateFromLegacy(
-                apiBaseUrl = apiBaseUrl,
-                apiKey = apiKey,
-                model = model,
-                visionBaseUrl = visionBaseUrl,
-                visionApiKey = visionApiKey,
-                visionModel = visionModel,
-                reasonBaseUrl = reasonBaseUrl,
-                reasonApiKey = reasonApiKey,
-                reasonModel = reasonModel,
-            )
+        // 旧端点表 / 模型库：升级到本版本时它们还在，迁移必须带上，
+        // 否则用户已探测出的能力徽章会在第一次读取时整库丢失
+        val legacyEndpointsRaw = prefs[Keys.ENDPOINTS]
+        val legacyEndpoints = if (legacyEndpointsRaw.isNullOrBlank()) {
+            emptyList()
         } else {
-            // 端点里的 apiKey 同样逐条解密：整表 JSON 落盘，密文只加在 Key 字段上，
-            // 这样地址/模型名仍可直接查看，导出配置也不至于整块不可读
-            ModelCatalogCodec.decodeEndpoints(endpointsRaw).map { ep ->
+            ModelCatalogCodec.decodeEndpoints(legacyEndpointsRaw).map { ep ->
                 ep.copy(apiKey = SecretCodec.decrypt(ep.apiKey))
-            } to ModelCatalogCodec.decodeModels(prefs[Keys.CATALOG] ?: "")
+            }
         }
+        val legacyCatalog = ModelCatalogCodec.decodeModels(prefs[Keys.CATALOG] ?: "")
+
+        // 唯一真源优先；没有（首次升级到本版本）才由旧扁平槽 + 旧端点表合成
+        val modelConfig = prefs[Keys.MODEL_CONFIG]?.let { raw ->
+            ModelConfigCodec.decode(raw)?.let { cfg ->
+                cfg.copy(endpoints = cfg.endpoints.map { it.copy(apiKey = SecretCodec.decrypt(it.apiKey)) })
+            }
+        } ?: ModelConfigCodec.migrateFromLegacy(
+            apiBaseUrl = legacyApiBaseUrl,
+            apiKey = legacyApiKey,
+            model = legacyModel,
+            visionBaseUrl = legacyVisionBaseUrl,
+            visionApiKey = legacyVisionApiKey,
+            visionModel = legacyVisionModel,
+            reasonBaseUrl = legacyReasonBaseUrl,
+            reasonApiKey = legacyReasonApiKey,
+            reasonModel = legacyReasonModel,
+            asrBaseUrl = legacyAsrBaseUrl,
+            asrApiKey = legacyAsrApiKey,
+            asrModel = legacyAsrModel,
+            legacyEndpoints = legacyEndpoints,
+            legacyCatalog = legacyCatalog,
+        )
 
         return Settings(
-            apiBaseUrl = apiBaseUrl,
-            apiKey = apiKey,
-            model = model,
+            modelConfig = modelConfig,
             modelVerifyTarget = prefs[Keys.MODEL_VERIFY_TARGET] ?: "",
             modelVerifyAt = prefs[Keys.MODEL_VERIFY_AT] ?: 0L,
             modelVerifyOk = prefs[Keys.MODEL_VERIFY_OK] ?: false,
@@ -528,15 +596,6 @@ class AppSettings(private val context: Context) {
             attachScreenshot = prefs[Keys.SCREENSHOT] ?: true,
             systemPrompt = prefs[Keys.SYSTEM_PROMPT] ?: "",
             promptLanguage = prefs[Keys.PROMPT_LANGUAGE] ?: "CN",
-            visionBaseUrl = visionBaseUrl,
-            visionModel = visionModel,
-            visionApiKey = visionApiKey,
-            reasonBaseUrl = reasonBaseUrl,
-            reasonModel = reasonModel,
-            reasonApiKey = reasonApiKey,
-            asrBaseUrl = prefs[Keys.ASR_BASE_URL] ?: "",
-            asrModel = prefs[Keys.ASR_MODEL] ?: "",
-            asrApiKey = prefs[Keys.ASR_API_KEY] ?: "",
             visionEnabled = prefs[Keys.VISION_ENABLED] ?: true,
             visionMode = prefs[Keys.VISION_MODE] ?: "AUTO",
             enableExternalVision = prefs[Keys.EXTERNAL_VISION] ?: true,
@@ -577,8 +636,6 @@ class AppSettings(private val context: Context) {
             skin = prefs[Keys.THEME_SKIN] ?: "legacy",
             workbenchView = WorkbenchView.normalize(prefs[Keys.WORKBENCH_VIEW]),
             defaultTab = prefs[Keys.DEFAULT_TAB] ?: "home",
-            endpoints = endpoints,
-            catalog = catalog,
             skipVisionDescWhenMainSees = prefs[Keys.SKIP_VISION_DESC] ?: true,
             updateBaseUrl = prefs[Keys.UPDATE_BASE_URL] ?: "https://hpa.linshuxu.us.kg",
             updateChannel = prefs[Keys.UPDATE_CHANNEL] ?: "stable",
@@ -698,19 +755,19 @@ class AppSettings(private val context: Context) {
     }
 
     suspend fun update(settings: Settings) {
+        // 归一化后再落盘：端点去重、孤儿模型条目与职责分配一并清掉
+        val cfg = settings.modelConfig.normalized()
         val written = context.agentStore.edit { prefs ->
-            prefs[Keys.BASE_URL] = settings.apiBaseUrl.trim().trimEnd('/')
+            // 唯一真源：整份模型配置落一个键（端点 Key 逐条加密，地址/模型名保持可读）
+            prefs[Keys.MODEL_CONFIG] = ModelConfigCodec.encode(
+                cfg.copy(endpoints = cfg.endpoints.map { ep -> ep.copy(apiKey = SecretCodec.encrypt(ep.apiKey)) }),
+            )
+            // 旧键继续写一份镜像：降级回旧版本时仍能读到配置（读取侧优先 MODEL_CONFIG）。
             // 凭据类字段落盘前加密（AES-GCM，密钥由系统 Keystore 托管）：
             // 读路径对应 SecretCodec.decrypt，老明文没有前缀会被原样读出，升级不失效
+            prefs[Keys.BASE_URL] = settings.apiBaseUrl.trim().trimEnd('/')
             prefs[Keys.API_KEY] = SecretCodec.encrypt(settings.apiKey.trim())
             prefs[Keys.MODEL] = settings.model.trim()
-            prefs[Keys.MAIN_VISION_MODE] = settings.mainVisionMode
-            prefs[Keys.STRUCTURED_OUTPUT_MODE] = settings.structuredOutputMode
-            prefs[Keys.TEMPERATURE] = settings.temperature
-            prefs[Keys.MAX_STEPS] = settings.maxSteps
-            prefs[Keys.SCREENSHOT] = settings.attachScreenshot
-            prefs[Keys.SYSTEM_PROMPT] = settings.systemPrompt
-            prefs[Keys.PROMPT_LANGUAGE] = settings.promptLanguage
             prefs[Keys.VISION_BASE_URL] = settings.visionBaseUrl.trim().trimEnd('/')
             prefs[Keys.VISION_MODEL] = settings.visionModel.trim()
             prefs[Keys.VISION_API_KEY] = SecretCodec.encrypt(settings.visionApiKey.trim())
@@ -720,6 +777,13 @@ class AppSettings(private val context: Context) {
             prefs[Keys.ASR_BASE_URL] = settings.asrBaseUrl.trim().trimEnd('/')
             prefs[Keys.ASR_MODEL] = settings.asrModel.trim()
             prefs[Keys.ASR_API_KEY] = SecretCodec.encrypt(settings.asrApiKey.trim())
+            prefs[Keys.MAIN_VISION_MODE] = settings.mainVisionMode
+            prefs[Keys.STRUCTURED_OUTPUT_MODE] = settings.structuredOutputMode
+            prefs[Keys.TEMPERATURE] = settings.temperature
+            prefs[Keys.MAX_STEPS] = settings.maxSteps
+            prefs[Keys.SCREENSHOT] = settings.attachScreenshot
+            prefs[Keys.SYSTEM_PROMPT] = settings.systemPrompt
+            prefs[Keys.PROMPT_LANGUAGE] = settings.promptLanguage
             prefs[Keys.VISION_ENABLED] = settings.visionEnabled
             prefs[Keys.VISION_MODE] = settings.visionMode
             prefs[Keys.EXTERNAL_VISION] = settings.enableExternalVision
@@ -755,15 +819,11 @@ class AppSettings(private val context: Context) {
             prefs[Keys.THEME_SKIN] = settings.skin
             prefs[Keys.WORKBENCH_VIEW] = WorkbenchView.normalize(settings.workbenchView)
             prefs[Keys.DEFAULT_TAB] = settings.defaultTab.ifBlank { "home" }
-            // 端点表整体落盘，但每条 Key 先单独加密（地址/模型名保持可读）
+            // 旧端点表 / 模型库镜像（与 MODEL_CONFIG 同源，供降级读取）
             prefs[Keys.ENDPOINTS] = ModelCatalogCodec.encodeEndpoints(
-                settings.endpoints.map { ep -> ep.copy(apiKey = SecretCodec.encrypt(ep.apiKey)) },
+                cfg.endpoints.map { ep -> ep.copy(apiKey = SecretCodec.encrypt(ep.apiKey)) },
             )
-            // 端点被删除后，指向它的模型条目即孤儿，落库前先滤掉，避免模型库越来越脏
-            val liveEndpointIds = settings.endpoints.map { it.id }.toSet()
-            prefs[Keys.CATALOG] = ModelCatalogCodec.encodeModels(
-                settings.catalog.filter { it.endpointId in liveEndpointIds },
-            )
+            prefs[Keys.CATALOG] = ModelCatalogCodec.encodeModels(cfg.catalog)
             prefs[Keys.SKIP_VISION_DESC] = settings.skipVisionDescWhenMainSees
             prefs[Keys.UPDATE_BASE_URL] = settings.updateBaseUrl.trim().trimEnd('/')
             prefs[Keys.UPDATE_CHANNEL] = settings.updateChannel

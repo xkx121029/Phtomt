@@ -264,11 +264,8 @@ private fun AiModelsPage(
                         },
                         onDelete = {
                             buzz()
-                            val i = st.endpoints.indexOfFirst { it.id == ep.id }
-                            if (i >= 0) {
-                                val gone = st.endpoints.removeAt(i)
-                                st.catalog.removeAll { it.endpointId == gone.id }
-                            }
+                            // 端点、模型条目、指向它的职责分配一起清掉，避免留下孤儿
+                            st.removeEndpoint(ep.id)
                             fetchHintFor = null
                             fetchHint = null
                         },
@@ -391,92 +388,105 @@ private fun AiModelsPage(
 
         Spacer(Modifier.height(AppSpacing.Lg))
 
-        // ========== D 功能选项 ==========
-        SettingsSection(title = "功能选项", tone = SettingsTone.Brand) {
+        // ========== D 高级选项（默认折叠，保持默认即可正常使用） ==========
+        SettingsSection(
+            title = "高级选项",
+            subtitle = "识图 / 结构化输出 / 截图；保持默认即可正常使用",
+            tone = SettingsTone.Neutral,
+        ) {
             Column(Modifier.padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Sm)) {
-                Text("主模型识图", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(AppSpacing.Xxs))
-                Text(
-                    "自动 = 按模型库的探测结果决定：探测出能识图才把截图交给主模型，探测不出按不支持处理；" +
-                        "强制开/关是你说了算，探测不参与",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(AppSpacing.Sm))
-                val mainVisionModes = listOf("自动" to "AUTO", "强制开" to "ON", "强制关" to "OFF")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    mainVisionModes.forEachIndexed { i, (label, key) ->
-                        SegmentedButton(
-                            selected = st.mainVisionMode == key,
-                            onClick = { buzz(); st.mainVisionMode = key },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = mainVisionModes.size),
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                        )
+                ExpandableCard(title = "识图与结构化输出", initiallyExpanded = false) {
+                    Text(
+                        "主模型识图",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(AppSpacing.Xxs))
+                    Text(
+                        "自动 = 按模型库的探测结果决定：探测出能识图才把截图交给主模型，探测不出按不支持处理；" +
+                            "强制开/关是你说了算，探测不参与",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    val mainVisionModes = listOf("自动" to "AUTO", "强制开" to "ON", "强制关" to "OFF")
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        mainVisionModes.forEachIndexed { i, (label, key) ->
+                            SegmentedButton(
+                                selected = st.mainVisionMode == key,
+                                onClick = { buzz(); st.mainVisionMode = key },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = mainVisionModes.size),
+                                label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.height(AppSpacing.Sm))
-                Text("结构化输出", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(AppSpacing.Xxs))
-                Text(
-                    "自动 = 按模型库探测结果决定：探测出服务端接受 response_format 才带上，没测出就不带；" +
-                        "强制开会要求模型必须按 schema 输出 JSON，个别服务端同时开流式会直接 400" +
-                        "（遇到时本轮会自动去掉约束重试一次）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(AppSpacing.Sm))
-                val structuredModes = listOf("自动" to "AUTO", "强制开" to "ON", "强制关" to "OFF")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    structuredModes.forEachIndexed { i, (label, key) ->
-                        SegmentedButton(
-                            selected = st.structuredOutputMode == key,
-                            onClick = { buzz(); st.structuredOutputMode = key },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = structuredModes.size),
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                        )
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    Text(
+                        "结构化输出",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(AppSpacing.Xxs))
+                    Text(
+                        "自动 = 按模型库探测结果决定：探测出服务端接受 response_format 才带上，没测出就不带；" +
+                            "强制开会要求模型必须按 schema 输出 JSON，个别服务端同时开流式会直接 400" +
+                            "（遇到时本轮会自动去掉约束重试一次）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    val structuredModes = listOf("自动" to "AUTO", "强制开" to "ON", "强制关" to "OFF")
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        structuredModes.forEachIndexed { i, (label, key) ->
+                            SegmentedButton(
+                                selected = st.structuredOutputMode == key,
+                                onClick = { buzz(); st.structuredOutputMode = key },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = structuredModes.size),
+                                label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.height(AppSpacing.Sm))
-                Text("视觉读图方式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(AppSpacing.Xxs))
-                Text(
-                    "自动 = 优先云端，失败回退本地 OCR",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(AppSpacing.Sm))
-                val visionModes = listOf("云端" to "CLOUD", "本地OCR" to "LOCAL", "自动" to "AUTO")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    visionModes.forEachIndexed { i, (label, key) ->
-                        SegmentedButton(
-                            selected = st.visionMode == key,
-                            onClick = { st.visionMode = key },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = visionModes.size),
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                        )
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    Text(
+                        "视觉读图方式",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(AppSpacing.Xxs))
+                    Text(
+                        "自动 = 优先云端，失败回退本地 OCR",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    val visionModes = listOf("云端" to "CLOUD", "本地OCR" to "LOCAL", "自动" to "AUTO")
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        visionModes.forEachIndexed { i, (label, key) ->
+                            SegmentedButton(
+                                selected = st.visionMode == key,
+                                onClick = { st.visionMode = key },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = visionModes.size),
+                                label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    SettingsToggleRow(
+                        title = "主模型识图时跳过视觉描述",
+                        subtitle = "主模型能直接看图时不再额外调用视觉模型生成文字描述，省一次调用与等待",
+                        value = st.skipVisionDescWhenMainSees,
+                    ) { st.skipVisionDescWhenMainSees = it }
+                    SettingsToggleRow(
+                        title = "附送屏幕截图",
+                        subtitle = "仅当主模型支持看图时随消息附送截图；文本模型不抓屏，需要时由 AI 主动「看」再现场截一帧",
+                        value = st.attachScreenshot,
+                    ) { st.attachScreenshot = it }
+                    Text(
+                        "端侧 3B 视觉模型在「设置 → 端侧视觉」中下载与启用",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Spacer(Modifier.height(AppSpacing.Xs))
-            }
-            SettingsDivider(inset = false)
-            SettingsToggleRow(
-                title = "主模型识图时跳过视觉描述",
-                subtitle = "主模型能直接看图时不再额外调用视觉模型生成文字描述，省一次调用与等待",
-                value = st.skipVisionDescWhenMainSees,
-            ) { st.skipVisionDescWhenMainSees = it }
-            SettingsDivider(inset = false)
-            SettingsToggleRow(
-                title = "附送屏幕截图",
-                subtitle = "仅当主模型支持看图时随消息附送截图；文本模型不抓屏，需要时由 AI 主动「看」再现场截一帧",
-                value = st.attachScreenshot,
-            ) { st.attachScreenshot = it }
-            Column(Modifier.padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Sm)) {
-                // 端侧 3B 视觉模型已并入主程序进程内，下载/加载/启用收在「设置 → 端侧视觉」
-                Text(
-                    "端侧 3B 视觉模型在「设置 → 端侧视觉」中下载与启用",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
 
@@ -595,59 +605,64 @@ private fun AiModelsPage(
 
         Spacer(Modifier.height(AppSpacing.Lg))
 
-        // ========== E 语音输入 ==========
+        // ========== E 语音输入（默认折叠） ==========
         // OpenAI 兼容 /audio/transcriptions 格式：硅基流动 / Groq / OpenAI / 自建 whisper 都适用
         var asrHint by remember { mutableStateOf<String?>(null) }
         SettingsSection(
             title = "语音输入",
             subtitle = "长按聊天输入框说话后，用这个 API 转文字；留空则回退系统语音识别",
-            tone = SettingsTone.Brand,
+            tone = SettingsTone.Neutral,
         ) {
             Column(Modifier.padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Sm)) {
-                Text(
-                    "填到版本号为止（如 https://api.siliconflow.cn/v1），请求会打到其下的 /audio/transcriptions",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(AppSpacing.Md))
-                ImeSafeField(
-                    value = st.asrBaseUrl,
-                    onValueChange = { st.asrBaseUrl = it },
-                    placeholder = "API 地址，如 https://api.siliconflow.cn/v1",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(AppSpacing.Sm))
-                ImeSafeField(
-                    value = st.asrApiKey,
-                    onValueChange = { st.asrApiKey = it },
-                    placeholder = "API 密钥",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(AppSpacing.Sm))
-                ImeSafeField(
-                    value = st.asrModel,
-                    onValueChange = { st.asrModel = it },
-                    placeholder = "模型名，如 FunAudioLLM/SenseVoiceSmall",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(AppSpacing.Md))
-                OutlinedButton(
-                    onClick = {
-                        buzz()
-                        scope.launch {
-                            vm.saveSettings(st.toSettings())
-                            asrHint = if (st.asrBaseUrl.isBlank()) "已保存：语音输入走系统识别"
-                            else "已保存：长按输入框即可语音输入"
-                        }
-                    },
-                ) { Text("保存语音配置") }
-                asrHint?.let { hint ->
-                    Spacer(Modifier.height(AppSpacing.Sm))
+                ExpandableCard(
+                    title = "语音识别 API",
+                    initiallyExpanded = st.asrBaseUrl.isNotBlank(),
+                ) {
                     Text(
-                        hint,
+                        "填到版本号为止（如 https://api.siliconflow.cn/v1），请求会打到其下的 /audio/transcriptions",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(AppSpacing.Md))
+                    ImeSafeField(
+                        value = st.asrBaseUrl,
+                        onValueChange = { st.asrBaseUrl = it },
+                        placeholder = "API 地址，如 https://api.siliconflow.cn/v1",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    ImeSafeField(
+                        value = st.asrApiKey,
+                        onValueChange = { st.asrApiKey = it },
+                        placeholder = "API 密钥",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(AppSpacing.Sm))
+                    ImeSafeField(
+                        value = st.asrModel,
+                        onValueChange = { st.asrModel = it },
+                        placeholder = "模型名，如 FunAudioLLM/SenseVoiceSmall",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(AppSpacing.Md))
+                    OutlinedButton(
+                        onClick = {
+                            buzz()
+                            scope.launch {
+                                vm.saveSettings(st.toSettings())
+                                asrHint = if (st.asrBaseUrl.isBlank()) "已保存：语音输入走系统识别"
+                                else "已保存：长按输入框即可语音输入"
+                            }
+                        },
+                    ) { Text("保存语音配置") }
+                    asrHint?.let { hint ->
+                        Spacer(Modifier.height(AppSpacing.Sm))
+                        Text(
+                            hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -666,6 +681,8 @@ private fun renameEndpoint(st: SettingsState, oldId: String, newUrl: String) {
         for (j in st.catalog.indices) {
             if (st.catalog[j].endpointId == oldId) st.catalog[j] = st.catalog[j].copy(endpointId = newId)
         }
+        // 职责分配也要跟着迁：否则改完地址，主/视觉/思考模型会指向一个不存在的端点
+        st.renameEndpointId(oldId, newId)
     }
 }
 
@@ -704,28 +721,29 @@ private fun endpointLabelOf(st: SettingsState, baseUrl: String): String {
 /** 把选中的模型落到对应职责：地址与 Key 跟随端点一起带过去，手填则只改模型名 */
 internal fun applyRoleModel(st: SettingsState, role: String, endpointId: String?, name: String) {
     val ep = endpointId?.let { id -> st.endpoints.firstOrNull { it.id == id } }
+    // 先落端点再落模型：反过来会先按默认地址建一条分配，挑别的端点时留下一个空 Key 的孤儿端点
     when (role) {
         "main" -> {
-            st.model = name
             if (ep != null) {
                 st.baseUrl = ep.baseUrl
                 st.apiKey = ep.apiKey
             }
+            st.model = name
         }
         "vision" -> {
-            st.visionModel = name
             if (ep != null) {
                 st.visionBaseUrl = ep.baseUrl
                 st.visionApiKey = ep.apiKey
             }
+            st.visionModel = name
             st.visionEnabled = true
         }
         else -> {
-            st.reasonModel = name
             if (ep != null) {
                 st.reasonBaseUrl = ep.baseUrl
                 st.reasonApiKey = ep.apiKey
             }
+            st.reasonModel = name
         }
     }
 }

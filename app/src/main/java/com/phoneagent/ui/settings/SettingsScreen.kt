@@ -33,7 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoneagent.core.ai.CatalogModel
 import com.phoneagent.core.ai.Endpoint
+import com.phoneagent.core.ai.GlmDefaults
+import com.phoneagent.core.ai.ModelAssignment
 import com.phoneagent.core.ai.ModelCatalogCodec
+import com.phoneagent.core.ai.ModelConfig
+import com.phoneagent.core.ai.ModelRole
 import com.phoneagent.data.prefs.AgentSurface
 import com.phoneagent.data.prefs.AppSettings
 import com.phoneagent.ui.MainViewModel
@@ -355,6 +359,8 @@ private fun SettingsPageContent(
 // ========== 本地编辑状态 ==========
 
 /** 设置页本地编辑状态：所有可编辑配置项 + 标定面板展开状态 */
+// 表单字段与派生读写天然多，函数数超阈值是结构使然；拆成多个类反而让「一处保存」变难追踪
+@Suppress("TooManyFunctions")
 class SettingsState(initial: AppSettings.Settings) {
     /**
      * 最近一次落库的设置快照。
@@ -365,10 +371,105 @@ class SettingsState(initial: AppSettings.Settings) {
      */
     private var base = initial
 
-    var baseUrl by mutableStateOf(initial.apiBaseUrl)
-    var apiKey by mutableStateOf(initial.apiKey)
-    var model by mutableStateOf(initial.model)
-    /** 主模型识图三态：AUTO/ON/OFF，判定口径见 com.phoneagent.core.ai.VisionRouting */
+    /**
+     * 职责分配（role.key → 端点 + 模型）。
+     *
+     * 端点表与模型库仍是可编辑的 SnapshotStateList；地址 / Key / 模型名不再各存一份，
+     * 全部由「分配 + 端点表」派生，改端点 Key 会立刻反映到对应职责，不会再出现双轨漂移。
+     */
+    var assignments by mutableStateOf(initial.modelConfig.assignments)
+        private set
+
+    private fun endpointOf(role: ModelRole): Endpoint? {
+        val id = assignments[role.key]?.endpointId ?: return null
+        return endpoints.firstOrNull { it.id == id }
+    }
+
+    /** 把某职责指向一个地址：端点不存在则补建，分配记录随之更新 */
+    private fun assignEndpoint(role: ModelRole, url: String, defaultModel: String) {
+        val id = ModelCatalogCodec.endpointId(url)
+        val current = assignments[role.key]
+        if (id.isBlank()) {
+            val model = current?.model ?: defaultModel
+            assignments = assignments + (role.key to ModelAssignment(endpointId = "", model = model))
+            return
+        }
+        if (endpoints.none { it.id == id }) {
+            endpoints.add(Endpoint(id = id, baseUrl = url.trim(), apiKey = ""))
+        }
+        val model = current?.model ?: defaultModel
+        assignments = assignments + (role.key to ModelAssignment(endpointId = id, model = model))
+    }
+
+    /** 指定某职责的模型名；首次指定时把默认端点一并落成分配，避免「有模型没地址」的半截状态 */
+    private fun assignModel(role: ModelRole, model: String) {
+        val current = assignments[role.key]
+        if (current == null) {
+            assignEndpoint(role, defaultUrlOf(role), model)
+        } else {
+            assignments = assignments + (role.key to current.copy(model = model))
+        }
+    }
+
+    /** 改某职责所属端点的 Key；分配不存在时先按默认地址补一条 */
+    private fun assignKey(role: ModelRole, key: String, defaultUrl: String, defaultModel: String) {
+        if (assignments[role.key]?.endpointId.isNullOrBlank()) {
+            assignEndpoint(role, defaultUrl, defaultModel)
+        }
+        val id = assignments[role.key]?.endpointId ?: return
+        val i = endpoints.indexOfFirst { it.id == id }
+        if (i >= 0) endpoints[i] = endpoints[i].copy(apiKey = key)
+    }
+
+    private fun defaultUrlOf(role: ModelRole): String = when (role) {
+        ModelRole.ASR -> ""
+        else -> GlmDefaults.BASE_URL
+    }
+
+    /**
+     * 确保主模型有一条分配记录。
+     *
+     * 冷启动路径（快速开始 / 开屏引导）会先写端点再落库；若用户只填了地址没碰模型名，
+     * 分配可能还没建，落库后主模型会回落默认值。这里在提交前补一次。
+     */
+    fun ensureMainAssignment() {
+        if (!assignments.containsKey(ModelRole.MAIN.key)) {
+            assignEndpoint(ModelRole.MAIN, baseUrl, model)
+        }
+    }
+
+    /** 端点地址改写后，把指向旧 id 的职责分配一起迁到新 id，避免职责变成孤儿 */
+    fun renameEndpointId(oldId: String, newId: String) {
+        if (oldId == newId) return
+        assignments = assignments.mapValues { (_, a) ->
+            if (a.endpointId == oldId) a.copy(endpointId = newId) else a
+        }
+    }
+
+    /** 删除端点：连带清掉它的模型条目与指向它的职责分配 */
+    fun removeEndpoint(endpointId: String) {
+        endpoints.removeAll { it.id == endpointId }
+        catalog.removeAll { it.endpointId == endpointId }
+        assignments = assignments.filterValues { it.endpointId != endpointId }
+    }
+
+    /** 主模型 API 地址；从未配置过时回落默认端点 */
+    var baseUrl: String
+        get() = if (assignments.containsKey(ModelRole.MAIN.key)) endpointOf(ModelRole.MAIN)?.baseUrl ?: ""
+        else GlmDefaults.BASE_URL
+        set(v) = assignEndpoint(ModelRole.MAIN, v, model)
+
+    /** 主模型 API Key；由主模型所属端点提供 */
+    var apiKey: String
+        get() = endpointOf(ModelRole.MAIN)?.apiKey ?: ""
+        set(v) = assignKey(ModelRole.MAIN, v, baseUrl, model)
+
+    /** 主模型名；从未配置过时回落默认模型 */
+    var model: String
+        get() = if (assignments.containsKey(ModelRole.MAIN.key)) assignments[ModelRole.MAIN.key]?.model ?: ""
+        else GlmDefaults.MODEL
+        set(v) = assignModel(ModelRole.MAIN, v)
+
     var mainVisionMode by mutableStateOf(initial.mainVisionMode)
     /** 结构化输出三态：AUTO/ON/OFF，判定口径见 com.phoneagent.core.ai.StructuredOutputRouting */
     var structuredOutputMode by mutableStateOf(initial.structuredOutputMode)
@@ -379,16 +480,53 @@ class SettingsState(initial: AppSettings.Settings) {
     var allowCleartext by mutableStateOf(initial.allowCleartext)
     /** 自定义系统提示词：留空=用内置提示词；非空=整体替换内置系统提示词 */
     var systemPrompt by mutableStateOf(initial.systemPrompt)
-    var visionBaseUrl by mutableStateOf(initial.visionBaseUrl)
-    var visionModel by mutableStateOf(initial.visionModel)
-    var visionApiKey by mutableStateOf(initial.visionApiKey)
-    var reasonBaseUrl by mutableStateOf(initial.reasonBaseUrl)
-    var reasonModel by mutableStateOf(initial.reasonModel)
-    var reasonApiKey by mutableStateOf(initial.reasonApiKey)
+
+    /** 视觉模型 API 地址；从未配置过时回落默认端点 */
+    var visionBaseUrl: String
+        get() = if (assignments.containsKey(ModelRole.VISION.key)) endpointOf(ModelRole.VISION)?.baseUrl ?: ""
+        else GlmDefaults.BASE_URL
+        set(v) = assignEndpoint(ModelRole.VISION, v, visionModel)
+
+    /** 视觉模型名；从未配置过时回落默认视觉模型 */
+    var visionModel: String
+        get() = if (assignments.containsKey(ModelRole.VISION.key)) assignments[ModelRole.VISION.key]?.model ?: ""
+        else GlmDefaults.VISION_MODEL
+        set(v) = assignModel(ModelRole.VISION, v)
+
+    /** 视觉模型 API Key；由视觉模型所属端点提供 */
+    var visionApiKey: String
+        get() = endpointOf(ModelRole.VISION)?.apiKey ?: ""
+        set(v) = assignKey(ModelRole.VISION, v, visionBaseUrl, visionModel)
+
+    /** 思考模型 API 地址；从未配置过时回落默认端点 */
+    var reasonBaseUrl: String
+        get() = if (assignments.containsKey(ModelRole.REASON.key)) endpointOf(ModelRole.REASON)?.baseUrl ?: ""
+        else GlmDefaults.BASE_URL
+        set(v) = assignEndpoint(ModelRole.REASON, v, reasonModel)
+
+    /** 思考模型名；从未配置过时回落默认思考模型 */
+    var reasonModel: String
+        get() = if (assignments.containsKey(ModelRole.REASON.key)) assignments[ModelRole.REASON.key]?.model ?: ""
+        else GlmDefaults.REASON_MODEL
+        set(v) = assignModel(ModelRole.REASON, v)
+
+    /** 思考模型 API Key；由思考模型所属端点提供 */
+    var reasonApiKey: String
+        get() = endpointOf(ModelRole.REASON)?.apiKey ?: ""
+        set(v) = assignKey(ModelRole.REASON, v, reasonBaseUrl, reasonModel)
+
     // 语音输入：OpenAI 兼容 /audio/transcriptions；留空回退系统识别
-    var asrBaseUrl by mutableStateOf(initial.asrBaseUrl)
-    var asrModel by mutableStateOf(initial.asrModel)
-    var asrApiKey by mutableStateOf(initial.asrApiKey)
+    var asrBaseUrl: String
+        get() = endpointOf(ModelRole.ASR)?.baseUrl ?: ""
+        set(v) = assignEndpoint(ModelRole.ASR, v, asrModel)
+
+    var asrModel: String
+        get() = assignments[ModelRole.ASR.key]?.model ?: ""
+        set(v) = assignModel(ModelRole.ASR, v)
+
+    var asrApiKey: String
+        get() = endpointOf(ModelRole.ASR)?.apiKey ?: ""
+        set(v) = assignKey(ModelRole.ASR, v, asrBaseUrl, asrModel)
     var mainThinking by mutableStateOf(initial.mainThinking)
     var enableReview by mutableStateOf(initial.enableReview)
     var visionEnabled by mutableStateOf(initial.visionEnabled)
@@ -462,9 +600,12 @@ class SettingsState(initial: AppSettings.Settings) {
 
     fun applyFrom(s: AppSettings.Settings) {
         base = s
-        baseUrl = s.apiBaseUrl
-        apiKey = s.apiKey
-        model = s.model
+        // 模型配置整体回填：分配 + 端点 + 模型库一次到位，扁平字段由它们派生
+        assignments = s.modelConfig.assignments
+        endpoints.clear()
+        endpoints.addAll(s.modelConfig.endpoints)
+        catalog.clear()
+        catalog.addAll(s.modelConfig.catalog)
         mainVisionMode = s.mainVisionMode
         structuredOutputMode = s.structuredOutputMode
         maxSteps = s.maxSteps
@@ -472,15 +613,6 @@ class SettingsState(initial: AppSettings.Settings) {
         promptLanguage = s.promptLanguage
         allowCleartext = s.allowCleartext
         systemPrompt = s.systemPrompt
-        visionBaseUrl = s.visionBaseUrl
-        visionModel = s.visionModel
-        visionApiKey = s.visionApiKey
-        reasonBaseUrl = s.reasonBaseUrl
-        reasonModel = s.reasonModel
-        reasonApiKey = s.reasonApiKey
-        asrBaseUrl = s.asrBaseUrl
-        asrModel = s.asrModel
-        asrApiKey = s.asrApiKey
         mainThinking = s.mainThinking
         enableReview = s.enableReview
         visionEnabled = s.visionEnabled
@@ -511,11 +643,6 @@ class SettingsState(initial: AppSettings.Settings) {
         glassTintOffset = s.glassTintOffset
         uiStyle = s.uiStyle
         skin = s.skin
-        // 列表不能整体替换，否则 Compose 感知不到元素级变化
-        endpoints.clear()
-        endpoints.addAll(s.endpoints)
-        catalog.clear()
-        catalog.addAll(s.catalog)
         skipVisionDescWhenMainSees = s.skipVisionDescWhenMainSees
         updateBaseUrl = s.updateBaseUrl
         updateChannel = s.updateChannel
@@ -561,12 +688,24 @@ class SettingsState(initial: AppSettings.Settings) {
             .distinctBy { it.endpointId to it.name }
     }
 
+    /** 职责分配落库前归一化：端点 id 归一、模型名去空白、只留指向现存端点的分配 */
+    private fun normalizedAssignments(): Map<String, ModelAssignment> {
+        val ids = normalizedEndpoints().map { it.id }.toSet()
+        return assignments
+            .mapValues { (_, a) ->
+                a.copy(endpointId = ModelCatalogCodec.endpointId(a.endpointId), model = a.model.trim())
+            }
+            .filterValues { it.endpointId.isBlank() || it.endpointId in ids }
+    }
+
     // 结构完整、拆分风险高，强行拆分会牵动较多调用方，此处按规则豁免
     @Suppress("LongMethod")
     fun toSettings() = base.copy(
-        apiBaseUrl = baseUrl,
-        apiKey = apiKey,
-        model = model,
+        modelConfig = ModelConfig(
+            endpoints = normalizedEndpoints(),
+            catalog = normalizedCatalog(),
+            assignments = normalizedAssignments(),
+        ),
         mainVisionMode = mainVisionMode,
         structuredOutputMode = structuredOutputMode,
         maxSteps = maxSteps,
@@ -574,15 +713,6 @@ class SettingsState(initial: AppSettings.Settings) {
         promptLanguage = promptLanguage,
         allowCleartext = allowCleartext,
         systemPrompt = systemPrompt,
-        visionBaseUrl = visionBaseUrl,
-        visionModel = visionModel,
-        visionApiKey = visionApiKey,
-        reasonBaseUrl = reasonBaseUrl,
-        reasonModel = reasonModel,
-        reasonApiKey = reasonApiKey,
-        asrBaseUrl = asrBaseUrl,
-        asrModel = asrModel,
-        asrApiKey = asrApiKey,
         mainThinking = mainThinking,
         enableReview = enableReview,
         visionEnabled = visionEnabled,
@@ -612,8 +742,6 @@ class SettingsState(initial: AppSettings.Settings) {
         glassTintOffset = glassTintOffset,
         uiStyle = uiStyle,
         skin = skin,
-        endpoints = normalizedEndpoints(),
-        catalog = normalizedCatalog(),
         skipVisionDescWhenMainSees = skipVisionDescWhenMainSees,
         updateBaseUrl = updateBaseUrl,
         updateChannel = updateChannel,

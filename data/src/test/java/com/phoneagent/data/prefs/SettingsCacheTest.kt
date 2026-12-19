@@ -33,9 +33,10 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsCacheTest {
 
-    private val modelKey = stringPreferencesKey("model")
+    // 用普通字段（系统提示词）当探针：本测试只关心「解码次数」，不关心模型配置
+    private val promptKey = stringPreferencesKey("system_prompt")
 
-    private fun prefs(model: String): Preferences = mutablePreferencesOf(modelKey to model)
+    private fun prefs(prompt: String): Preferences = mutablePreferencesOf(promptKey to prompt)
 
     /** 解码次数计数的假解码器：只做「取一个字段」，把昂贵部分换成计数 */
     private class CountingDecode {
@@ -43,7 +44,7 @@ class SettingsCacheTest {
             private set
         val decode: (Preferences) -> Settings = { p ->
             calls++
-            Settings(model = p[stringPreferencesKey("model")] ?: "")
+            Settings(systemPrompt = p[stringPreferencesKey("system_prompt")] ?: "")
         }
     }
 
@@ -68,10 +69,10 @@ class SettingsCacheTest {
         val source = MutableStateFlow(prefs("旧的"))
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val cache = SettingsCache(source, CountingDecode().decode, scope)
-        assertEquals("旧的", cache.settings.first().model)
+        assertEquals("旧的", cache.settings.first().systemPrompt)
 
         source.value = prefs("新的")
-        assertEquals("新的", cache.settings.first().model)
+        assertEquals("新的", cache.settings.first().systemPrompt)
     }
 
     @Test
@@ -79,11 +80,11 @@ class SettingsCacheTest {
         val source = MutableStateFlow(prefs("旧的"))
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val cache = SettingsCache(source, CountingDecode().decode, scope)
-        assertEquals("旧的", cache.settings.first().model)
+        assertEquals("旧的", cache.settings.first().systemPrompt)
 
         // 模拟 update()：edit() 返回写完后的整份快照，刷新缓存不等上游协程被调度
         cache.refreshFrom(prefs("新的"))
-        assertEquals("新的", cache.settings.first().model)
+        assertEquals("新的", cache.settings.first().systemPrompt)
     }
 
     @Test
@@ -100,7 +101,7 @@ class SettingsCacheTest {
         source.emit(prefs("迟到的配置"))
         runCurrent()
         assertTrue("上游发射后应完成", job.isCompleted)
-        assertEquals("迟到的配置", read?.model)
+        assertEquals("迟到的配置", read?.systemPrompt)
     }
 
     @Test
@@ -110,12 +111,12 @@ class SettingsCacheTest {
         val decode: (Preferences) -> Settings = { p ->
             attempts++
             if (attempts == 1) error("模拟解码异常")
-            Settings(model = p[modelKey] ?: "")
+            Settings(systemPrompt = p[promptKey] ?: "")
         }
         val cache = SettingsCache(source, decode, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
 
         // 第一次解码抛异常：收集协程必须活下来，后续发射仍能刷进缓存（否则配置永久失效）
         source.value = prefs("好的一份")
-        assertEquals("好的一份", cache.settings.first().model)
+        assertEquals("好的一份", cache.settings.first().systemPrompt)
     }
 }

@@ -193,6 +193,8 @@ internal fun SettingsState.modelReady(): Boolean =
  */
 internal fun commitModelConfig(st: SettingsState) {
     if (st.baseUrl.isBlank()) return
+    // 先补主模型分配：只填了地址、没碰模型名时，落库后主模型不该回落默认值
+    st.ensureMainAssignment()
     val id = ensureEndpoint(st, st.baseUrl, st.apiKey, st.protocolOf(st.baseUrl)) ?: return
     val i = st.endpoints.indexOfFirst { it.id == id }
     if (i >= 0 && st.endpoints[i].apiKey != st.apiKey.trim()) {
