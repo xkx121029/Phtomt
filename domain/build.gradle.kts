@@ -106,7 +106,8 @@ tasks.named("check") { dependsOn(checkDetektBaseline) }
 // ---------------------------------------------------------------------------
 val coveragePackage = "com/phoneagent/domain/model"
 val coverageThreshold = 0.21
-val coverageMinLines = 1252
+// 2f1e19ac 清理死代码删掉 TaskModels.kt 里 15 个无引用声明（-23 行），可执行行数 1252 → 1243，下限随之下调。
+val coverageMinLines = 1243
 
 val jacocoTestReport by tasks.existing(JacocoReport::class) {
     dependsOn(tasks.named("test"))
