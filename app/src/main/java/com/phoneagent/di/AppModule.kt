@@ -4,7 +4,6 @@ import android.content.Context
 import com.phoneagent.engine.AgentEngine
 import com.phoneagent.core.ai.AiClient
 import com.phoneagent.data.prefs.AppSettings
-import com.phoneagent.feature.mcp.McpManager
 import com.phoneagent.data.store.McpStore
 import com.phoneagent.feature.mcp.OkHttpMcpTransportFactory
 import com.phoneagent.data.store.MemoryStore
@@ -22,7 +21,6 @@ import com.phoneagent.device.shell.TermuxBridge
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.context.startKoin
-import org.koin.dsl.bind
 import org.koin.dsl.module
 
 private val appModule = module {

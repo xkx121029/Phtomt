@@ -4,7 +4,6 @@ package com.phoneagent.engine.execution
 
 import android.content.Intent
 import android.net.Uri
-import com.phoneagent.core.ai.GlmDefaults
 import com.phoneagent.core.log.runCatchingLogged
 import com.phoneagent.data.prefs.AppSettings
 import com.phoneagent.device.a11y.ActionExecutor
@@ -21,7 +20,6 @@ import com.phoneagent.domain.rules.EngineRules
 import com.phoneagent.domain.rules.GestureBudget
 import com.phoneagent.domain.rules.ShellCommands
 import com.phoneagent.domain.rules.ShellCommands.Motion
-import com.phoneagent.engine.VisionConfig
 import com.phoneagent.engine.context.ContextInjector
 import com.phoneagent.engine.isSuccess
 import com.phoneagent.engine.perception.PageFingerprint

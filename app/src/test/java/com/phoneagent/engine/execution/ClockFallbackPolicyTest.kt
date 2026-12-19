@@ -1,6 +1,5 @@
 package com.phoneagent.engine.execution
 
-import com.phoneagent.device.clock.ClockRequest
 import com.phoneagent.device.clock.ClockRequests
 import java.util.Calendar
 import org.junit.Assert.assertEquals

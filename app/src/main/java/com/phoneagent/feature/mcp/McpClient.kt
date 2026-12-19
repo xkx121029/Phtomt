@@ -3,7 +3,6 @@ package com.phoneagent.feature.mcp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -240,10 +239,3 @@ class McpClient(
         else -> "text"
     }
 }
-
-/** 便捷创建基于 OkHttp 的 MCP 客户端（调用方注入 httpCall） */
-fun createHttpMcpClient(
-    config: McpServerConfig,
-    httpCall: suspend (url: String, token: String, body: String) -> String,
-): McpClient =
-    McpClient(HttpMcpTransport(config, httpCall), serverName = config.name, serverConfig = config)

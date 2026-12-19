@@ -34,10 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +46,6 @@ import com.phoneagent.domain.model.ClarificationOption
 import com.phoneagent.domain.model.TaskPlan
 import com.phoneagent.ui.MainViewModel
 import com.phoneagent.ui.components.ComposerActionButton
-import com.phoneagent.ui.components.ComposerActionSize
 import com.phoneagent.ui.components.ComposerField
 import com.phoneagent.ui.components.ComposerPanel
 import com.phoneagent.ui.components.LocalSnackbar

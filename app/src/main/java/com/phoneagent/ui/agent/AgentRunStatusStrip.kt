@@ -36,7 +36,6 @@ import com.phoneagent.domain.model.AgentState
 import com.phoneagent.ui.components.PressableScale
 import com.phoneagent.ui.components.StatusPill
 import com.phoneagent.ui.components.rememberHapticClick
-import com.phoneagent.ui.icons.AppIcons
 import com.phoneagent.ui.theme.AppSpacing
 import com.phoneagent.ui.theme.AppTheme
 import com.phoneagent.ui.theme.DurationPulse

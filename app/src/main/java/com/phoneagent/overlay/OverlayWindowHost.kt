@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
-import android.widget.LinearLayout
 
 /**
  * 悬浮窗的窗口宿主：把任务卡片窗口建出来 / 摘掉，外加它依赖的屏幕几何。

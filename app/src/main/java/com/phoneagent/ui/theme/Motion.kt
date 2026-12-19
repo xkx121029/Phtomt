@@ -2,9 +2,6 @@ package com.phoneagent.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.SpringSpec
@@ -29,15 +26,6 @@ val EaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 /** Strong ease-in-out for on-screen movement (cubic-bezier(0.77, 0, 0.175, 1)) */
 val EaseInOut = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
 
-/** iOS-like drawer curve (cubic-bezier(0.32, 0.72, 0, 1)) */
-val EaseDrawer = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
-
-/** Linear-out-slow-in: content leaving screen */
-val EaseOutSlowIn = LinearOutSlowInEasing
-
-/** Fast-out-linear-in: elements entering */
-val EaseFastOut = FastOutLinearInEasing
-
 // --- Duration Tokens (milliseconds) ---
 
 /** Button press feedback — instant feel */
@@ -51,9 +39,6 @@ const val DurationNormal = MotionTokens.Normal
 
 /** Large UI (modals, drawers, screen transitions) — never exceed 300ms for responsiveness */
 const val DurationSlow = MotionTokens.Slow
-
-/** Emphasis (celebrations, onboarding) — can be longer, but still restrained */
-const val DurationEmphasis = 400
 
 /**
  * 循环动效周期（毫秒）：状态点脉动、骨架微光、运行指示共用一个节拍。

@@ -15,7 +15,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.phoneagent.core.window.OverlayWindowSpec
 import com.phoneagent.engine.runtime.TaskNotice
-import com.phoneagent.engine.runtime.TaskNoticeCenter
 
 /** 扩展函数里没有 `this@FloatingWindowService` 这个标签，嵌套 lambda 中靠 `self` 取回宿主服务 */
 private val FloatingWindowService.self: FloatingWindowService get() = this

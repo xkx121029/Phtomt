@@ -60,3 +60,34 @@
 | [reviews/代码审查与优化建议-2026-10-28.md](reviews/代码审查与优化建议-2026-10-28.md) | 全仓审查 |
 | [reviews/性能优化与重构报告-2026-10-27.md](reviews/性能优化与重构报告-2026-10-27.md) | 性能专项 |
 | [reviews/架构统一性审计报告.md](reviews/架构统一性审计报告.md) | 架构一致性审计 |
+
+## 脚本与测试入口
+
+不参与 Gradle 任务图、需手工调用的维护脚本与提示词测试，索引如下。
+
+### `tool/`（维护脚本）
+
+| 脚本 | 内容 |
+|---|---|
+| [count-code.sh](../tool/count-code.sh) | 代码规模统计口径的唯一来源（文档里的文件数/行数/单测数都以它为准） |
+| [check-module-lists.sh](../tool/check-module-lists.sh) | 模块清单两处一致性检查 + 新模块必须有测试兜底的自动发现 |
+| [check-test-results.sh](../tool/check-test-results.sh) | 单测「真的跑了」兜底：按模块核对结果 XML 与用例数 |
+| [bundle_runtime.py](../tool/bundle_runtime.py) | Termux Node.js → `jniLibs` 编码运行时打包 |
+| [build_icu_small.sh](../tool/build_icu_small.sh) / [copy_small_icu.py](../tool/copy_small_icu.py) | small-icu 交叉编译与落盘校验（省 ~30MB 运行时体积） |
+| [gitee_attach.py](../tool/gitee_attach.py) | 局域网侧把 APK 补挂到 Gitee 发行版 |
+| [hpa_log_receiver.py](../tool/hpa_log_receiver.py) | debug 版设备日志接收端（ADB 端口转发后电脑侧运行） |
+| [verify_brand_mark.py](../tool/verify_brand_mark.py) | 校验品牌标记「亮格」在 5 处实现里的几何同源 |
+
+### `tests/`（提示词 / ADB 专项测试）
+
+| 脚本 | 内容 |
+|---|---|
+| [live_prompts.mjs](../tests/live_prompts.mjs) | 从 `AgentPrompts.kt` 提取当前真实生效的提示词（测试与运行时同源） |
+| [live_prompts_test.mjs](../tests/live_prompts_test.mjs) | 真实提示词回归测试 |
+| [all_prompts_test.mjs](../tests/all_prompts_test.mjs) | 全提示词套件（8 类中英双语 + JSON 字段搜寻） |
+| [agnes_prompt_test.mjs](../tests/agnes_prompt_test.mjs) / [agnes_prompt_optimize.mjs](../tests/agnes_prompt_optimize.mjs) / [agnes_regression_test.mjs](../tests/agnes_regression_test.mjs) / [agnes_v2_only.mjs](../tests/agnes_v2_only.mjs) | Agnes 2.5 Flash 提示词测试、优化对比与回归 |
+| [adb_priority_test.mjs](../tests/adb_priority_test.mjs) | ADB 优先策略专项测试 + 限流重试 |
+| [prompt_audit.mjs](../tests/prompt_audit.mjs) | 提示词真实模型审计（审视 / 实跑两种模式） |
+| [retry_rate_limited.mjs](../tests/retry_rate_limited.mjs) | 重试被限流的测试用例 |
+
+> `tests/` 下部分脚本内嵌了模型服务 API Key，仅供本机使用，勿外发。

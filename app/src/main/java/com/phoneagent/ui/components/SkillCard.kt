@@ -183,30 +183,3 @@ private fun SkillCardHeader(
         }
     }
 }
-
-/** 展开区里的完整执行内容：下沉底色 + 等宽，命令/输出/参数原文一字不改 */
-@Composable
-fun SkillDetailBlock(
-    title: String,
-    body: String,
-    monospace: Boolean = false,
-) {
-    // 容器、标题字重、正文弱化色都在 ToolAtoms：与 Agent 页的命令/输出块同一份排版
-    ToolEvidenceBlock {
-        ToolEvidenceTitle(title)
-        Spacer(Modifier.height(AppSpacing.Xs))
-        if (monospace) {
-            // 命令/输出原文一字不改：等宽照排，交给 Markdown 解析会把 * 与 - 当格式吃掉
-            ToolEvidenceBody(
-                text = body.ifBlank { "（这一步没有留下执行内容）" },
-                monospace = true,
-            )
-        } else {
-            // AI 回返的正文按 Markdown 排：工具参数/子任务说明里常带列表、代码块与小标题
-            MarkdownPreview(
-                content = body.ifBlank { "（这一步没有留下执行内容）" },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}

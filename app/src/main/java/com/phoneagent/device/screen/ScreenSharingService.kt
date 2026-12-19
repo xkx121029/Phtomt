@@ -24,8 +24,6 @@ import androidx.core.app.ServiceCompat
 import com.phoneagent.core.entry.AppLaunch
 import com.phoneagent.core.log.AppLog
 import com.phoneagent.core.overlay.Overlays
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 
 /**
  * MediaProjection 前台服务：持有屏幕捕获权限，供截图与视觉理解使用。

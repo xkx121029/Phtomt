@@ -1,14 +1,9 @@
 package com.phoneagent.ui.test
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phoneagent.ui.theme.AppSpacing
 import com.phoneagent.ui.theme.AppTheme
 import com.phoneagent.ui.theme.AppRadii
-import com.phoneagent.ui.theme.DurationFast
-import com.phoneagent.ui.theme.EaseOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,31 +41,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.phoneagent.engine.PlanPhase
 import com.phoneagent.engine.PromptLang
 import com.phoneagent.feature.test.TestGroup
-import com.phoneagent.feature.test.TestPreset
-import com.phoneagent.feature.test.TestResult
 import com.phoneagent.feature.test.TestStatus
 import com.phoneagent.ui.MainViewModel
 import com.phoneagent.ui.components.LocalSnackbar
-import com.phoneagent.ui.components.PressableScale
 import com.phoneagent.ui.components.SectionHeader
 import com.phoneagent.ui.components.SnackbarType
 import com.phoneagent.ui.components.animateListItem
-import com.phoneagent.ui.theme.Success
-import com.phoneagent.ui.theme.TestDecision
-import com.phoneagent.ui.theme.TestFormat
-import com.phoneagent.ui.theme.TestMerge
-import com.phoneagent.ui.theme.TestReal
-import com.phoneagent.ui.theme.TestRegression
-import com.phoneagent.ui.theme.TestTargeting
-import com.phoneagent.ui.theme.Warning
 import com.phoneagent.ui.theme.appBorderStroke
 import com.phoneagent.ui.icons.AppIcons
 

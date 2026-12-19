@@ -350,7 +350,6 @@ D:\xkx\xkx_appproj\happy_phone agent\docs\hpa-trainer\   ← 本仓库只放「�
 | `promo-video/audio-src/bgm.wav` | ~9 MB | 视频源素材，体积大但有意入库 |
 | `docs/ui-shots/*.png` | 每张 0.2–1.4 MB | 被文档引用的证据帧 |
 | `docs/hpa-trainer/snapshots/*.json` | 单文件最大 ~1 MB | 线上快照证据 |
-| `Screenshot_*.png`（仓库根） | ~1.8 MB × 2 | 无引用，见第七节待确认项 |
 
 ---
 
@@ -373,19 +372,39 @@ D:\xkx\xkx_appproj\happy_phone agent\docs\hpa-trainer\   ← 本仓库只放「�
 
 | 文件/目录 | 原因 |
 | --- | --- |
-| `Screenshot_1793817324.png`、`Screenshot_1793818511.png`（仓库根） | 全仓无引用；可能是历史真机截图，删前请确认未用于外部文档 |
-| `_probe_keep.txt`（根，未跟踪） | 内容仅 `keep-me`，像是其他人的 .gitignore 探针，未动 |
 | `promo-video/render-audio-48000.wav`、`src-probe.wav`（未跟踪） | 视频中间产物；已加忽略，未删除 |
 | `promo-video/audio-search/*.json`、`analysis/*.json` | 音乐/音效检索分析结果，可能还会复用 |
 | `tests/*.mjs` | 提示词测试脚本，不在 Gradle 任务图内，可能仍在手工使用 |
 | `杂项/` 整个目录 | 早期文档与诊断日志，无法判断是否还有人引用 |
+
+### 8.4 2026-12-18 清理记录
+
+| 动作 | 对象 | 依据 |
+| --- | --- | --- |
+| 删除 | 根目录 18 个构建/测试/发布日志（`build_*.log`、`test_*.log`、`gate*.log`、`lint_check.log`、`merge_assets.log`、`publish_run.log`、`push2.log`、`sync_provider.log`、`doc_anchors.log`） | 全仓无引用，已被 `*.log` 忽略 |
+| 删除 | `fr_disasm.txt` | 一次性反编译输出，全仓无引用，已被忽略 |
+| 删除 | `Screenshot_1793817324.png`、`Screenshot_1793818511.png` | 全仓无引用，已被 `Screenshot_*.png` 忽略 |
+| 删除 | `_probe_keep.txt` | 内容仅 `keep-me` 的 .gitignore 探针，无引用 |
+| 删除 | `app/hs_err_pid50304.log` | JVM 崩溃转储，本机临时 |
+| 删除 | `coding-host-fix-compare.png` | 未跟踪的对比截图，全仓无引用 |
+| 新增忽略 | `/qa-shots/` | 根目录 QA 截图工作区（与 `website/qa-shots/` 同类），只留本机 |
+
+### 8.5 2026-12-18 代码层整理
+
+| 动作 | 对象 | 依据 |
+| --- | --- | --- |
+| 删除 | `SuccessMarkView.kt`（`overlay/`，122 行） | 全仓无引用（不在 Manifest、无 XML 引用、无代码调用），打勾动效视图已无宿主 |
+| 删除 | `createHttpMcpClient`、`SkillTargetRef`、`LocalRailNav`、`SkeletonCard`、`EmptyHint`、`GlassHeaderInset`、`SkillDetailBlock`、`ToolIconBadge`、`ToolStatusTrail`、`ToolTimingLabel`、`EaseDrawer`、`EaseOutSlowIn`、`EaseFastOut`、`DurationEmphasis`、`emptyStateIconColor` | 全仓（含测试与资源）无引用，属 UI 拆分后残留的死组件/死令牌 |
+| 删除 | `ExecutionResult`、`RecoveryResult`、`PlanResponse`（`domain` TaskModels.kt） | 全仓无引用；解析入口走 `AgentResponseParser`，规划状态走 `PlanningFlow`/`PlanPhase` |
+| 删除 | 563 条未使用 import（46 个主源码文件）+ 5 条测试源码未使用 import | 按文件内符号出现次数判定，排除 `getValue/setValue` 等委托约定符；`:app`、`:domain`、`:core:*`、`:data`、`:provider`、`:env`、`:feature:coding` 全模块 `compileDebugKotlin`/`compileTestKotlin` 通过 |
+| 保留 | `AgentTileService`、`VoiceDemoActivity` | 在 `AndroidManifest.xml` 注册，非死代码 |
+| 保留 | `approvalModeHint`、`ApprovalModeSegment`（`SettingsComponents.kt`） | 同文件有其他并行工作线未提交改动，本次不触碰该文件 |
 
 ### 8.3 高风险搬迁清单（只列不改，等确认）
 
 | 候选搬迁 | 目标 | 风险 | 影响面 |
 | --- | --- | --- | --- |
 | 根目录 3 份审计报告 | `docs/audits/` | 低（仅文档引用需同步改） | `docs/作品说明-评委版.md` 有 3 处裸文件名引用 |
-| 根目录 2 张 `Screenshot_*.png` | `docs/ui-shots/legacy/` 或删除 | 低 | 需确认无外部引用 |
 | `coda-apk-output/` | 仓库外或 `build/` 下 | 低（已忽略） | 手工交付习惯会变 |
 | `杂项/` | `docs/archive/` 或仓库外 | 中 | 目录名带中文，移动后历史引用全部失效；无构建依赖 |
 | `tests/` | `tool/tests/` 或 `docs/` | 低 | 无 Gradle 依赖，但外部脚本可能按旧路径调用 |

@@ -1,7 +1,6 @@
 package com.phoneagent.ui.theme
 
 import android.content.Context
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable

@@ -497,10 +497,6 @@ fun phoneShellBorderColor(): Color = AppTheme.colors.phoneShellBorder
 fun phoneCameraHoleColor(active: Boolean): Color =
     if (active) AppTheme.colors.phoneCameraHole else AppTheme.colors.phoneCameraHoleIdle
 
-/** 空状态图标色 */
-@Composable
-fun emptyStateIconColor(): Color = AppTheme.colors.emptyStateIcon
-
 /** 空状态文字色 */
 @Composable
 fun emptyStateTextColor(): Color = AppTheme.colors.emptyStateText

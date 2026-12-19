@@ -241,19 +241,6 @@ fun rememberHeaderLiftState(): HeaderLiftState = remember { HeaderLiftState() }
  */
 fun Modifier.headerLift(state: HeaderLiftState): Modifier = nestedScroll(state)
 
-/**
- * 玻璃页眉板**浮起后**距屏幕左右的外边距（吸附 / 浮起两态共用同一个值，只是浮起时才生效）；
- * 吸顶时这一段收为 0，页眉通栏。
- * 页眉内容若要与其他页面 20dp 的内容留白落在同一条竖直线上，
- * 得把这段外边距从内容留白里减掉——骨架用 [LocalHeaderContentPad] 自动做这件事，
- * 各页不必自己算。
- */
-/**
- * 玻璃页眉板**浮起后**距屏幕左右的外边距。经典主题为 12dp；石墨主题由
- * [com.phoneagent.ui.theme.AppMetrics.headerInset] 下发 10dp，几何量收在令牌里。
- */
-val GlassHeaderInset = AppSpacing.Md
-
 /** 经典主题的页眉内容留白基准；石墨主题改由 [AppMetrics.pagePad] 下发 */
 val GlassHeaderDefaultContentPad = 20.dp
 

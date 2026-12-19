@@ -104,15 +104,6 @@ data class SkillInvocation(
     val args: Map<String, String> = emptyMap(),
 )
 
-/** 控件定位目标（skill/compat 共用） */
-@Serializable
-data class SkillTargetRef(
-    /** by=id|text|hint|coordinate */
-    val by: String = "id",
-    /** id 控件编号 或 文本 或 语义提示 */
-    val value: String = "",
-)
-
 /** 批量导入导出用的清单容器 */
 @Serializable
 data class SkillManifest(

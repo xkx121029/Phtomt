@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** 任务计划：由云端规划生成的多步分解 */
@@ -91,20 +90,6 @@ data class StepRecord(
     val detail: String = "",
 )
 
-/** 执行结果 */
-data class ExecutionResult(
-    val success: Boolean,
-    val detail: String = "",
-    val durationMs: Long = 0,
-)
-
-/** 接管恢复结果 */
-data class RecoveryResult(
-    val stepIndex: Int = -1,
-    val confidence: Double = 0.0,
-    val reason: String = "",
-)
-
 /** 澄清选项 */
 @Serializable
 data class ClarificationOption(
@@ -119,12 +104,4 @@ data class ClarificationOption(
 data class Clarification(
     val question: String = "",
     val options: List<ClarificationOption> = emptyList(),
-)
-
-/** AI 规划响应：无歧义返回计划，有歧义返回澄清 */
-@Serializable
-data class PlanResponse(
-    val needs_clarification: Boolean = false,
-    val plan: TaskPlan? = null,
-    val clarification: Clarification? = null,
 )

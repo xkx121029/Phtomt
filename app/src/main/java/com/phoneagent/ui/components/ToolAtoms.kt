@@ -27,9 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.phoneagent.domain.model.ActionType
 import com.phoneagent.ui.icons.AppIcons
 import com.phoneagent.ui.theme.AppSpacing
 import com.phoneagent.ui.theme.AppTheme
@@ -101,58 +99,6 @@ fun agentToolIdentity(type: String): ToolIdentity = ToolIdentity(
     icon = CapabilityVisuals.iconOf(type),
     label = CapabilityVisuals.nameOf(type),
 )
-
-/**
- * 工具图标方块：卡片左侧识别位。
- * 尺寸与底色只有这一份，Agent 页图标连排与编码页单工具卡才对得上。
- */
-@Composable
-// 参数已按职责分组，合并成参数对象会牵动较多调用方，此处按规则豁免
-@Suppress("LongParameterList")
-fun ToolIconBadge(
-    icon: ImageVector,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    boxSize: Dp = 28.dp,
-    iconSize: Dp = 15.dp,
-    background: Color? = null,
-) {
-    val colors = AppTheme.colors
-    Box(
-        modifier = modifier
-            .size(boxSize)
-            .clip(RoundedCornerShape(AppTheme.metrics.chipRadius))
-            .background(background ?: colors.surfaceSunken),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
-    }
-}
-
-/** 卡片右侧状态位：状态图标 + 中文状态，耗时之类的补充信息附在 [detail] 上 */
-@Composable
-fun ToolStatusTrail(
-    style: ToolStatusStyle,
-    detail: String? = null,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = style.icon,
-            contentDescription = style.label,
-            tint = style.tint,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(Modifier.width(AppSpacing.Xs))
-        Text(
-            text = if (detail.isNullOrBlank()) style.label else "${style.label} · $detail",
-            style = MaterialTheme.typography.labelSmall,
-            color = style.tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
 
 /** 图标连排里的一个工具：失败的那一格用错误底色，和展开后的步骤行对得上 */
 data class ToolChip(
@@ -294,14 +240,3 @@ fun ToolEvidenceSection(
 /** 耗时的统一口径：只有跑完（`null` / 0 视为未完成）才给数字，运行中的跳数读起来是噪声 */
 fun toolTimingText(durationMs: Long?): String? =
     durationMs?.takeIf { it > 0 }?.let { formatDuration(it) }
-
-/** 卡片正文里的耗时脚注：Agent 页与编码页共用字号与弱化色 */
-@Composable
-fun ToolTimingLabel(timing: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "耗时 $timing",
-        style = MaterialTheme.typography.labelSmall,
-        color = AppTheme.colors.onSurfaceRaised,
-        modifier = modifier,
-    )
-}

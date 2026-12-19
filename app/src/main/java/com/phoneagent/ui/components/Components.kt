@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -119,15 +118,6 @@ val WindowHeightRail = 480.dp
  * 页面里要"双栏 / 收口"时只读这一份，不再各自去量屏幕。
  */
 val LocalIsExpanded = staticCompositionLocalOf { false }
-
-/**
- * 当前是否用左侧竖栏导航（≥ [WindowWidthRail]）。由宿主读一次后 provide。
- *
- * 竖栏与底部条不是"两种皮肤"，而是同一套导航的两个形态：
- * 竖栏常驻并**占住**左侧一条空间（内容整体右移），底部条则浮在内容之上。
- * 页面只关心 [LocalNavClearance] 已归零——内容不会被导航压住，无需自己避让。
- */
-val LocalRailNav = staticCompositionLocalOf { false }
 
 /**
  * 宽屏下正文的最大宽度。
@@ -579,32 +569,6 @@ fun Modifier.skeleton(
         .background(color.copy(alpha = alpha))
 }
 
-/** 骨架屏卡片：带标题和内容行的骨架占位 */
-@Composable
-fun SkeletonCard(
-    modifier: Modifier = Modifier,
-    lines: Int = 3,
-) {
-    Column(modifier = modifier.padding(AppTheme.metrics.cardPad)) {
-        Box(
-            modifier = Modifier
-                .height(18.dp)
-                .fillMaxWidth(0.6f)
-                .skeleton(),
-        )
-        Spacer(Modifier.height(12.dp))
-        repeat(lines) { idx ->
-            Box(
-                modifier = Modifier
-                    .height(12.dp)
-                    .fillMaxWidth(if (idx == lines - 1) 0.6f else 1f)
-                    .skeleton(),
-            )
-            if (idx < lines - 1) Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
 // ========== Snackbar 反馈 ==========
 
 /**
@@ -783,43 +747,6 @@ fun InlineOverlay(
                 )
             }
         }
-    }
-}
-
-/** 空状态提示 */
-@Composable
-fun EmptyHint(icon: ImageVector, title: String, desc: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 28.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerHigh,
-                    RoundedCornerShape(AppTheme.metrics.tileRadius),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Spacer(Modifier.height(AppSpacing.Md))
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(AppSpacing.Xs))
-        Text(
-            desc,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

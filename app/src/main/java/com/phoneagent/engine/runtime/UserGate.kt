@@ -2,7 +2,6 @@ package com.phoneagent.engine.runtime
 
 import com.phoneagent.domain.model.AgentAction
 import com.phoneagent.domain.model.AgentLog
-import com.phoneagent.domain.model.AgentState
 import com.phoneagent.domain.model.ActionType
 import com.phoneagent.domain.rules.EngineRules
 import com.phoneagent.engine.runtime.EngineLimits.ACTION_CONFIRM_TIMEOUT_MS

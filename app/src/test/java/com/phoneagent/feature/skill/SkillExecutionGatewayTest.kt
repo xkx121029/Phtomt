@@ -1,6 +1,5 @@
 package com.phoneagent.feature.skill
 
-import com.phoneagent.domain.model.AgentIntent
 import com.phoneagent.domain.model.IntentType
 import com.phoneagent.domain.model.ScreenSnapshot
 import com.phoneagent.domain.model.UiElement
