@@ -1,5 +1,11 @@
 [
   {
+    "version": "v0.2.9301",
+    "date": "2026-12-22",
+    "summary": "浮层架构重构：新增浮层端口与 core/overlay、core/state、core/design、core/entry 分层；浮层显示设置迁入 data 层；新增页面记忆热点模型；主题色板与动效统一",
+    "sections": []
+  },
+  {
     "version": "v0.2.9288",
     "date": "2026-12-16",
     "summary": "调试页可见性门控留档截图，省掉每步全屏抓帧；执行文档检索加超时不再拖住决策；README 重写；官网迁移到 Vue3 静态站 + Cloudflare Worker",
