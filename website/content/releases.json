@@ -1,5 +1,24 @@
 [
   {
+    "version": "v0.2.9306",
+    "build": 9306,
+    "channel": "beta",
+    "date": "2026-12-24",
+    "published": true,
+    "title": "测试版",
+    "summary": "实时化重构：观察总线推送替代固定等待、自适应 settle、流式意图早解析、端侧意图分类；新增漫游控制与屏幕标注；语音预取；单步性能埋点",
+    "apk": {
+      "file": "HappyAgent-0.2.9306.apk",
+      "size": 70316948,
+      "sizeText": "67 MB",
+      "sha256": "d7a1a81c934772662da0e17d6bd72c98f12cc0d22b119ba9ccddcf07fbbfed21",
+      "updatedAt": "2026-12-24T13:26:35.326Z"
+    },
+    "notes": [
+      "实时化重构：观察总线推送替代固定等待、自适应 settle、流式意图早解析、端侧意图分类；新增漫游控制与屏幕标注；语音预取；单步性能埋点"
+    ]
+  },
+  {
     "version": "v0.2.9305",
     "build": 9305,
     "channel": "beta",
