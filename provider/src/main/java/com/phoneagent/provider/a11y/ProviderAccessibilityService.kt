@@ -93,7 +93,9 @@ class ProviderAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // no-op：无障碍通道只承载读屏与执行，事件驱动的自动行为（如跳广告）已随主应用移除
+        // R1 观察总线：把白名单事件转成轻量观察帧推给订阅者（主应用用于自适应 settle）。
+        // 帧里不带截屏/节点树，不增加读屏负担；异常一律吞掉，不能影响无障碍服务存活
+        runCatching { com.phoneagent.provider.ObservationBus.onEvent(event) }
     }
 
     override fun onInterrupt() {
@@ -102,6 +104,8 @@ class ProviderAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
+        // R1：服务解绑即观察总线掉线，通知订阅者回退固定等待并清空订阅
+        runCatching { com.phoneagent.provider.ObservationBus.onServiceDown("a11y_unbind") }
         // 返回 false：告知 AMS 服务不需要重连。返回 true 的语义是"有未投递的事件
         // 想绑定重连"（配合 onRebind），我们用不到，乱返回 true 会干扰 AMS 的重绑决策
         return false
@@ -110,6 +114,7 @@ class ProviderAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         runCatching { scope.cancel() }
         instance = null
+        runCatching { com.phoneagent.provider.ObservationBus.onServiceDown("a11y_destroy") }
         // 「服务被杀」不再由本进程发通知提示用户：主应用检测到绑定断开（DeadObjectException）
         // 后自行负责提示与引导重开，Provider 保持无 UI 纯通道形态
         super.onDestroy()

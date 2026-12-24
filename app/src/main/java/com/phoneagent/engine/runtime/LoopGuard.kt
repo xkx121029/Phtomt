@@ -23,7 +23,7 @@ internal class LoopGuard(
         /** 同签名动作连续出现该次数：提示已被无视，升级为请求用户指导 */
         internal const val REPEAT_ESCALATE_STREAK = 6
 
-        /** 连续端侧决策达到该次数：判定疑似死循环，本步强制走一次云端复核 + 提醒一次 */
+        /** 连续端侧决策且页面无推进达到该次数：判定疑似死循环，本步强制走一次云端复核 + 提醒一次 */
         internal const val LOCAL_DECISION_REVIEW_STREAK = 5
 
         /** 同一页面连续无推进达到该步数：注入"换入口/换策略"的纠偏提示 */
@@ -132,12 +132,19 @@ internal class LoopGuard(
      * 记录一次决策来源。
      *
      * @param fromLocal true = 本步由端侧决策（累计 streak）；false = 云端决策（清零 streak）
+     * @param pageProgressed true = 本步页面相对上一步有变化（在推进）；端侧连续计数续期清零，
+     *        不因「连续次数」强制云端——只有页面没变、还在原地打转时才累计并触发强制复核
      * @return true = 本次刚好达到阈值且尚未提醒过，应提醒用户一次（每任务至多一次）
      */
     // 分派函数多处早退以保证可读性，此处按规则豁免
     @Suppress("ReturnCount")
-    internal fun onLocalDecision(fromLocal: Boolean): Boolean {
+    internal fun onLocalDecision(fromLocal: Boolean, pageProgressed: Boolean = false): Boolean {
         if (!fromLocal) {
+            localDecisionStreak = 0
+            return false
+        }
+        if (pageProgressed) {
+            // 页面在变 = 有进展：续期，重新开始累计「连续无推进的端侧决策」
             localDecisionStreak = 0
             return false
         }

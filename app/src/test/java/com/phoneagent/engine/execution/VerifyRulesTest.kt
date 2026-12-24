@@ -182,6 +182,16 @@ class VerifyRulesTest {
         assertEquals(VerifyRules.SETTLE_MS, VerifyRules.stepSettleMs("unknown_type"))
     }
 
+    // ---- R2 静默窗口超时回注 ----
+
+    @Test
+    fun unstableHint_提示不重复动作先观察() {
+        val hint = VerifyRules.unstableHint()
+        assertTrue(hint, hint.contains("unstable"))
+        assertTrue(hint, hint.contains("不要原地重复"))
+        assertTrue(hint, hint.contains("观察当前页面"))
+    }
+
     // ---- 留档 ----
 
     @Test

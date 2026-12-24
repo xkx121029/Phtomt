@@ -3,6 +3,7 @@
 package com.phoneagent.engine.execution
 
 import com.phoneagent.core.log.AppLog
+import com.phoneagent.core.overlay.ScreenAnnotation
 // 助手探测实现与 Provider 共用同一份（见 provider-api 的同名类），避免两端候选名单漂移
 import com.phoneagent.provider.a11y.VoiceAssistantDetector
 import com.phoneagent.engine.execution.CapabilityManager.Mode
@@ -516,6 +517,54 @@ internal class SayStrategy : IntentTranslationStrategy {
 }
 
 /**
+ * 屏幕标注策略：定位目标控件并带上 shape / text / durationMs，
+ * 由执行核心调用覆盖层在目标控件上画圈 / 箭头 / 文字。
+ *
+ * 纯视觉提示：不点击、不拦截触摸，只读模式下同样放行。
+ * 形状写错直接失败；shape=text 缺标注文字按「缺参可追问补全」处理。
+ */
+internal class AnnotateStrategy(
+    private val intentResolver: IntentResolver,
+) : IntentTranslationStrategy {
+    // 缺 target / 缺 text / 形状非法是三种不同形态，各自早退才能给出各自的提示
+    @Suppress("ReturnCount")
+    override fun translate(intent: AgentIntent, ctx: TranslationContext): IntentTranslator.TranslationResult {
+        if (intent.target == null) {
+            return IntentTranslator.TranslationResult.MissingParam(
+                field = "target",
+                reason = "AI 输出了 annotate 但未提供 target（要标注的目标控件）。请补全 target:{\"by\":\"text\",\"value\":\"控件文字\"}。",
+            )
+        }
+        val shapeRaw = intent.shape?.trim()
+        val shape = ScreenAnnotation.normalizeShape(shapeRaw)
+            ?: return IntentTranslator.TranslationResult.Failed(
+                "annotate 的 shape「$shapeRaw」无法识别：只能是 circle（画圈）/ arrow（箭头指向）/ text（文字标注）。",
+            )
+        val text = intent.text?.trim().orEmpty()
+        if (shape == ScreenAnnotation.SHAPE_TEXT && text.isBlank()) {
+            return IntentTranslator.TranslationResult.MissingParam(
+                field = "text",
+                reason = "AI 输出了 annotate（shape=text）但未提供 text（标注文字）。请补全 text，例如「先点这里」。",
+            )
+        }
+        val r = resolveTarget(intent, ctx, intentResolver)
+            ?: return IntentTranslator.TranslationResult.Failed(targetFailReason(intent.target))
+        val action = ctx.base.copy(
+            type = ActionType.ANNOTATE,
+            elementIndex = r.elementIndex,
+            x = r.x,
+            y = r.y,
+            target = r.target,
+            text = text.ifBlank { null },
+            shape = shape,
+            durationMs = intent.durationMs,
+            reason = reasonOf(intent),
+        )
+        return IntentTranslator.TranslationResult.Command(action)
+    }
+}
+
+/**
  * 本机信息查询策略：AI 想知道"装了哪些应用 / 现在几点 / 电量网络如何 / 存储还剩多少"时，
  * 不必靠猜，也不必用一连串点击去翻设置页。
  *
@@ -882,6 +931,9 @@ class IntentTranslator(
         // 把用户引导回 Agent 页看结果（拉起本应用 + 切页，不触碰设备）
         put(IntentType.SHOW_AGENT, passthrough(ActionType.SHOW_AGENT) { i, a -> a.copy(text = i.text, summary = i.summary) })
 
+        // 屏幕标注：在目标控件上画圈 / 箭头 / 文字（纯浮层提示，不触碰设备）
+        put(IntentType.ANNOTATE, AnnotateStrategy(intentResolver))
+
         put(IntentType.DEVICE_QUERY, DeviceQueryStrategy())
         // 通知读取/清理（数据来自通知监听缓存，纯本地，不触碰设备）
         put(IntentType.NOTIF_READ, NotifStrategy(ActionType.READ_NOTIFS))
@@ -981,16 +1033,17 @@ class IntentTranslator(
     private fun applyReadOnly(result: TranslationResult, mode: Mode): TranslationResult = when {
         result !is TranslationResult.Command -> result
         mode != Mode.READONLY -> result
-        // WAIT / WRITE_DOC / REMEMBER / DEVICE_QUERY / SAY / SHOW_AGENT / TASK_DONE 都不触碰设备
+        // WAIT / WRITE_DOC / REMEMBER / DEVICE_QUERY / SAY / SHOW_AGENT / ANNOTATE / TASK_DONE 都不触碰设备
         // （等待、本地生成文档、本地写记忆库、本地读设备信息、直接对用户说话、把用户拉回本应用看结果、
-        // 收尾汇报），只读模式下同样放行。FINISH 与 GIVE_UP 都产出 TASK_DONE——收尾不是设备操作，
-        // 只读模式下必须放行，否则任务永远无法正常结束。
+        // 在屏幕上做纯视觉标注、收尾汇报），只读模式下同样放行。FINISH 与 GIVE_UP 都产出 TASK_DONE——
+        // 收尾不是设备操作，只读模式下必须放行，否则任务永远无法正常结束。
         result.action.type == ActionType.WAIT ||
             result.action.type == ActionType.WRITE_DOC ||
             result.action.type == ActionType.REMEMBER ||
             result.action.type == ActionType.DEVICE_QUERY ||
             result.action.type == ActionType.SAY ||
             result.action.type == ActionType.SHOW_AGENT ||
+            result.action.type == ActionType.ANNOTATE ||
             result.action.type == ActionType.TASK_DONE -> result
         else -> TranslationResult.Failed(
             "当前为只读模式（无 Shizuku 且无障碍未开启），无法自动执行「${result.action.type}」；请手动操作后告诉 AI 继续。",

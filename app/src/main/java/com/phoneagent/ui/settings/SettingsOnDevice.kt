@@ -223,6 +223,15 @@ internal fun SettingsOnDevice(st: SettingsState, save: () -> Unit, onBack: () ->
                 st.smartVisionRoute = it
                 save()
             }
+            SettingsDivider(inset = false)
+            SettingsToggleRow(
+                title = "端侧视觉决策",
+                subtitle = "实验性：让端侧 3B 看图结合任务直接决定下一步操作，省去云端往返。默认关闭，须先真机评测达标；未命中或超时自动回退云端",
+                value = st.enableOnDeviceVisionDecision,
+            ) {
+                st.enableOnDeviceVisionDecision = it
+                save()
+            }
         }
 
         Spacer(Modifier.height(AppSpacing.Xl))

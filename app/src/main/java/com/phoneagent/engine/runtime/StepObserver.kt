@@ -8,6 +8,9 @@ import com.phoneagent.engine.perception.AnnotatedPage
 import com.phoneagent.engine.perception.PageAnnotator
 import com.phoneagent.engine.perception.PageFingerprint
 import com.phoneagent.engine.runtime.EngineLimits.VISION_FALLBACK_THRESHOLD
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * 一步观察的产物（重构阶段 B1）。
@@ -73,6 +76,11 @@ internal object ObservationPolicy {
  * 截图改为**按需抓帧**（见 [ObservationPolicy.shotNeeded]）：页面元素树可读且图没人消费时不抓，
  * 失败仍然降级为「本轮无截图」，指纹未变仍然复用上一帧位图。
  * 截图缓存随任务结束必须释放（全屏位图动辄数 MB 原生内存），由 [reset] 负责。
+ *
+ * 并行与复用（本轮新增）：
+ * - 标注（纯 CPU）与截图（系统调用）并行：标注丢到 Default 线程，主协程同时去拿图；
+ * - 标注结果按页面语义指纹缓存：页面没变时直接复用上一帧的标注与语义快照，省掉全量语义扫描与排序；
+ * - 截图编码预取：图确定要发给主模型时立刻回调 [prefetchImage]，让 base64 编码与后续决策准备重叠。
  */
 internal class StepObserver(
     /** 实际抓帧；异常已由调用方兜底为 null，这里只负责缓存与降级判断 */
@@ -88,29 +96,54 @@ internal class StepObserver(
      * 放在观察段是因为这里才知道「本步要不要 3B」，且预热能与本步后续工作重叠。
      */
     private val warm3b: (Boolean) -> Unit = {},
+    /**
+     * 截图编码预取接缝：截图确定要发给主模型时回调（由引擎侧异步编码 base64）。
+     * 编码与后续决策准备（提示词拼装/记忆检索/文档检索）并行，网络请求发出时直接命中缓存。
+     */
+    private val prefetchImage: (Bitmap) -> Unit = {},
 ) {
     /** 上一轮截图与其页面指纹：指纹未变时直接复用，省掉一次抓帧与位图分配 */
     private var cachedShot: Bitmap? = null
     private var cachedShotSig: String? = null
 
-    /** 任务结束/停止时释放截图缓存 */
+    /** 上一轮标注结果与其页面语义指纹：页面没变时复用，省掉全量语义扫描与排序 */
+    private var cachedAnnotated: AnnotatedPage? = null
+    private var cachedSemantic: ScreenSnapshot? = null
+    private var cachedAnnotatedSig: String? = null
+
+    /** 任务结束/停止时释放截图与标注缓存 */
     internal fun reset() {
         cachedShot = null
         cachedShotSig = null
+        cachedAnnotated = null
+        cachedSemantic = null
+        cachedAnnotatedSig = null
+    }
+
+    /**
+     * 供观察段在完整观察前并发预取截图（读屏与截图并行）。
+     * 只做抓帧，不写缓存——是否采用由 [observe] 按 shotNeeded/reuseShot 决定。
+     */
+    internal suspend fun captureNow(): Bitmap? = capture()
+
+    /**
+     * 复用路径（动作后快照）：只做标注与 semanticId 回填，不读屏、不截图。
+     * 与完整观察共用同一份标注缓存，页面没变时直接复用上一帧结果。
+     */
+    internal fun annotateReused(snapshot: ScreenSnapshot): Pair<AnnotatedPage, ScreenSnapshot> {
+        val sig = PageFingerprint.computeMeaningful(snapshot)
+        return annotateCached(snapshot, sig)
     }
 
     internal suspend fun observe(
         step: Int,
         snapshot: ScreenSnapshot,
         settingsVal: AppSettings.Settings,
-    ): StepObservation {
-        val annotated = PageAnnotator.annotate(snapshot)
-        // 语义 id 回填：annotate() 把 semanticId 标在它新建的元素列表（annotated.elements）里，
-        // 原始 snapshot 的元素里 semanticId 全为 null；不回填的话，端侧决策的 by="id" 语义定位
-        // 与转译层的语义控件命中（send/confirm/close/delete 等）就永远失败
-        val semanticSnapshot = snapshot.copy(
-            elements = snapshot.elements.map { it.copy(semanticId = annotated.semanticIds[it.index]) },
-        )
+        /** 观察段并发预取的截图（未预取或失败时为 null） */
+        prefetchedShot: Bitmap? = null,
+    ): StepObservation = coroutineScope {
+        // 语义指纹同时服务三件事：标注缓存命中、截图复用判定、页面记忆（PageFingerprint 内部按快照实例记忆）
+        val pageSig = PageFingerprint.computeMeaningful(snapshot)
         val treeSparse = ObservationPolicy.isTreeSparse(snapshot)
         val needExternal3b = ObservationPolicy.needExternal3b(settingsVal, treeSparse)
         // 按需预热端侧 3B：本步真的会用它才算「需要」（是否已加载/已启动由引擎侧的闸门判）
@@ -120,19 +153,29 @@ internal class StepObserver(
         val shotNeeded = ObservationPolicy.shotNeeded(
             settingsVal, needExternal3b, treeSparse, mainSeesImage(settingsVal),
         )
-        // 指纹只在本轮真要图时才算：不算图就不需要为复用做指纹计算
-        val pageSig = if (shotNeeded) PageFingerprint.computeMeaningful(snapshot) else ""
         val reuseShot = ObservationPolicy.canReuseShot(
             shotNeeded, pageSig, cachedShotSig, cachedShot?.isRecycled == false,
         )
+        // 标注（纯 CPU）与截图（系统调用）并行：两者互不依赖，谁慢等谁
+        val annotatedDeferred = async(Dispatchers.Default) { annotateCached(snapshot, pageSig) }
         val screenshot = when {
             !shotNeeded -> null
             reuseShot -> cachedShot
+            prefetchedShot != null && !prefetchedShot.isRecycled -> prefetchedShot.also {
+                cachedShot = it
+                cachedShotSig = pageSig
+            }
             else -> capture()?.also {
                 cachedShot = it
                 cachedShotSig = pageSig
             }
         }
+        // 截图编码预取：只有图真的会发给主模型时才值得编码（否则白花 CPU）。
+        // 放在 await 标注之前：编码与标注并行，网络请求发出时直接命中缓存。
+        if (screenshot != null && settingsVal.attachScreenshot && mainSeesImage(settingsVal)) {
+            prefetchImage(screenshot)
+        }
+        val (annotated, semanticSnapshot) = annotatedDeferred.await()
         if (snapshot.elements.isEmpty()) {
             // 元素树为空的直接证据：区分「系统没给节点」与「被筛选条件挡掉」
             log(AgentLog.Level.WARN, "元素树为空：${treeStats() ?: "无统计"}")
@@ -142,6 +185,30 @@ internal class StepObserver(
             "第 $step 轮观察：${snapshot.elements.size} 个元素，页面类型=${annotated.pageType}" +
                 if (treeSparse) "（元素稀疏，自动启用视觉模型）" else "",
         )
-        return StepObservation(snapshot, annotated, semanticSnapshot, screenshot, treeSparse)
+        StepObservation(snapshot, annotated, semanticSnapshot, screenshot, treeSparse)
+    }
+
+    /**
+     * 标注 + semanticId 回填（带缓存）：页面语义指纹未变时复用上一帧的标注与语义快照。
+     * 复用只替换 snapshot 引用与严格指纹（控件状态可能变），标注/语义 id 与页面结构同源，不会失真。
+     */
+    private fun annotateCached(snapshot: ScreenSnapshot, sig: String): Pair<AnnotatedPage, ScreenSnapshot> {
+        val cached = cachedAnnotated
+        val cachedSem = cachedSemantic
+        if (cached != null && cachedSem != null && sig == cachedAnnotatedSig) {
+            val page = cached.copy(snapshot = snapshot, fingerprint = PageFingerprint.compute(snapshot))
+            val semantic = snapshot.copy(
+                elements = snapshot.elements.map { it.copy(semanticId = page.semanticIds[it.index]) },
+            )
+            return page to semantic
+        }
+        val page = PageAnnotator.annotate(snapshot)
+        val semantic = snapshot.copy(
+            elements = snapshot.elements.map { it.copy(semanticId = page.semanticIds[it.index]) },
+        )
+        cachedAnnotated = page
+        cachedSemantic = semantic
+        cachedAnnotatedSig = sig
+        return page to semantic
     }
 }

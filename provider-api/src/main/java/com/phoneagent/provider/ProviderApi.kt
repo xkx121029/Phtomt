@@ -5,8 +5,8 @@ package com.phoneagent.provider
  */
 object ProviderApi {
 
-    /** 契约版本：增删 [IDeviceProvider] 方法时递增（v5：新增按 display 读元素树，副屏模式用） */
-    const val API_VERSION = 5
+    /** 契约版本：增删 [IDeviceProvider] 方法时递增（v6：新增观察总线订阅/退订/请求完整帧） */
+    const val API_VERSION = 6
 
     /** 分片传输的数据种类：屏幕元素树 JSON（UTF-8） */
     const val KIND_TREE = 0

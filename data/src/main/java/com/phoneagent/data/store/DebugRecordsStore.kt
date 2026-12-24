@@ -7,6 +7,7 @@ import com.phoneagent.domain.model.AgentAction
 import com.phoneagent.domain.model.AgentLog
 import com.phoneagent.domain.model.ConversationMessage
 import com.phoneagent.domain.model.StepRecord
+import com.phoneagent.device.vision.StepTiming
 import com.phoneagent.device.vision.StepTrace
 import com.phoneagent.domain.model.TaskPlan
 import com.phoneagent.engine.MemoryEvent
@@ -54,6 +55,18 @@ object DebugRecordsStore {
         val taskId: Long = -1, val taskName: String? = null,
     )
 
+    /** 单步性能埋点（P0 仪表）的落盘形态；旧存档没有该字段，用默认值兼容 */
+    @Serializable
+    data class LeanTiming(
+        val taskId: Long = -1, val taskName: String? = null, val step: Int = 0,
+        val observeMs: Long = 0, val captureMs: Long = 0, val preprocessMs: Long = 0,
+        val decisionMs: Long = 0, val firstTokenMs: Long = -1,
+        val translateMs: Long = 0, val executeMs: Long = 0, val settleMs: Long = 0,
+        val totalMs: Long = 0, val retryCount: Int = 0, val localDecision: Boolean = false,
+        val visionSource: String = "", val retryReason: String = "", val parseFailed: Boolean = false,
+        val settleUnstable: Boolean = false,
+    )
+
     @Serializable
     data class LeanMessage(val role: String, val content: String, val timestamp: Long, val hasImage: Boolean)
 
@@ -82,6 +95,8 @@ object DebugRecordsStore {
         val conversation: List<LeanMessage> = emptyList(),
         // 旧存档没有该字段，给默认值保证向下兼容
         val sessions: List<LeanSession> = emptyList(),
+        // P0 仪表：单步耗时结构化记录（旧存档没有该字段，给默认值保证向下兼容）
+        val timings: List<LeanTiming> = emptyList(),
     )
 
     /** 回载结果，供 AgentEngine 一次性写回内存 StateFlow */
@@ -91,6 +106,7 @@ object DebugRecordsStore {
         val history: List<StepRecord>,
         val conversation: List<ConversationMessage>,
         val sessions: List<TaskSession>,
+        val timings: List<StepTiming> = emptyList(),
     )
 
     private fun dir(ctx: Context): File = File(ctx.filesDir, DIR_NAME).apply { mkdirs() }
@@ -112,6 +128,7 @@ object DebugRecordsStore {
         history: List<StepRecord>,
         conversation: List<ConversationMessage>,
         sessions: List<TaskSession> = emptyList(),
+        timings: List<StepTiming> = emptyList(),
     ) {
         runCatching {
             val dir = dir(ctx)
@@ -156,6 +173,14 @@ object DebugRecordsStore {
                         memoryEvents = s.memoryEvents.map {
                             LeanMemoryEvent(it.id, it.content, it.category, it.updated, it.runKey, it.step, it.createdAt)
                         },
+                    )
+                },
+                timings = timings.map { t ->
+                    LeanTiming(
+                        t.taskId, t.taskName, t.step, t.observeMs, t.captureMs, t.preprocessMs,
+                        t.decisionMs, t.firstTokenMs, t.translateMs, t.executeMs, t.settleMs,
+                        t.totalMs, t.retryCount, t.localDecision, t.visionSource,
+                        t.retryReason, t.parseFailed, t.settleUnstable,
                     )
                 },
             )
@@ -236,6 +261,14 @@ object DebugRecordsStore {
                     memoryEvents = s.memoryEvents.map {
                         MemoryEvent(it.id, it.content, it.category, it.updated, it.runKey, it.step, it.createdAt)
                     },
+                )
+            },
+            timings = bundle.timings.map { t ->
+                StepTiming(
+                    t.taskId, t.taskName, t.step, t.observeMs, t.captureMs, t.preprocessMs,
+                    t.decisionMs, t.firstTokenMs, t.translateMs, t.executeMs, t.settleMs,
+                    t.totalMs, t.retryCount, t.localDecision, t.visionSource,
+                    t.retryReason, t.parseFailed, t.settleUnstable,
                 )
             },
         )

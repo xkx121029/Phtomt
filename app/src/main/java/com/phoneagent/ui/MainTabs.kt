@@ -21,6 +21,8 @@ object MainTabs {
     const val HOME = "home"
     const val CHAT = "chat"
     const val AGENT = "agent"
+    /** 漫游模式：无终点持续运行，随时补充指令 / 提问 */
+    const val ROAM = "roam"
     const val MEMORY = "memory"
     const val SETTINGS = "settings"
 
@@ -38,6 +40,7 @@ object MainTabs {
         MainTabSpec(HOME, "主页", AppIcons.Home),
         MainTabSpec(CHAT, "对话", AppIcons.Send),
         MainTabSpec(AGENT, "操控", AppIcons.Bolt),
+        MainTabSpec(ROAM, "漫游模式", AppIcons.AutoAwesome),
         MainTabSpec(MEMORY, "记忆", AppIcons.Memory),
         MainTabSpec(SETTINGS, "设置", AppIcons.Settings),
     )
@@ -69,11 +72,14 @@ object MainTabs {
         val visibleSet = visible.toSet()
         return ordered.mapNotNull { id ->
             val spec = specOf(id) ?: return@mapNotNull null
+            // 老用户的持久化配置里没有新增的漫游 Tab：按默认可见处理，
+            // 一旦用户在设置页调整过顺序（order 里出现 roam），隐藏选择就正常生效
+            val newTabForExistingConfig = id == ROAM && id !in order
             when {
                 // 合并形态：对话并入 Agent 页，不再单独出 Tab
                 unified && id in mergedIntoAgent -> null
                 // 可见性兜底：钉住的 Tab 强制在场
-                id !in pinned && id !in visibleSet -> null
+                id !in pinned && id !in visibleSet && !newTabForExistingConfig -> null
                 unified && id == AGENT -> spec.copy(title = "助手")
                 else -> spec
             }

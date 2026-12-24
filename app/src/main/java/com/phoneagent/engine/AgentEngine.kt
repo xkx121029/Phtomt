@@ -8,6 +8,7 @@ import com.phoneagent.device.a11y.AgentAccessibilityService
 import com.phoneagent.core.ai.AiClient
 import com.phoneagent.core.ai.ApiProtocol
 import com.phoneagent.core.ai.ChatMessageDto
+import com.phoneagent.core.cancel.CancelBus
 import com.phoneagent.engine.prompt.AgentHookRegistry
 import com.phoneagent.core.ai.ContentPart
 import com.phoneagent.core.ai.ModelAbility
@@ -62,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -247,6 +249,8 @@ class AgentEngine(
                 }
             }
         },
+        // 截图编码预取：图确定要发给主模型时立刻在后台编码 base64，与后续决策准备并行
+        prefetchImage = { bmp -> scope.launch { aiClient.prefetchImage(bmp) } },
     )
 
     /** 「动作即观察」统计：观察段与执行段共用同一份，指标才对得上（原先是全局单例） */
@@ -283,6 +287,15 @@ class AgentEngine(
             awaitUserHint = { userGate.awaitUserHint() },
         ),
         afterStats = afterObservationStats,
+        observationSeq = { com.phoneagent.device.provider.ObservationBusClient.latest?.seq ?: -1L },
+        // 并行化：完整观察时读屏与截图并行。只在「图真的会被消费」的设置口径下预取，
+        // 副屏模式由 observe() 自己截图，不重复抓帧
+        shouldPrefetchShot = { s ->
+            !virtualDisplayActive && (
+                (s.attachScreenshot && decisionConfig.mainSeesImage(s)) ||
+                    (s.enableExternalVision && !s.smartVisionRoute)
+                )
+        },
     )
     /**
      * 决策阶段执行器（阶段 B3）：宏注入 → 端侧/云端决策 → 技能归一化 → 动作模式门控。
@@ -356,7 +369,27 @@ class AgentEngine(
         setModeDenyStreak = { modeDenyStreak = it },
         actionMode = { activeActionMode },
         completedSteps = { completedSteps },
+        classifyOnDevice = { task, snapshot, pageType ->
+            com.phoneagent.device.vision.OnDeviceIntentClassifier.classify(
+                appContext, snapshot, pageType, task,
+            )
+        },
+        visionDecide = { task, screenshot, snapshot ->
+            val decider = com.phoneagent.device.vision.OnDeviceVisionDecider
+            if (decider.enabled) {
+                val controlsText = decider.buildControlsText(snapshot.elements)
+                decider.decide(appContext, task, screenshot, controlsText)
+            } else null
+        },
     )
+    /**
+     * 漫游模式的会话状态：没有终点、用户指令随时插入、完成意图转成回合汇报。
+     * 字段声明在阶段器之前，保证 hooks 的 lambda 执行时它一定已初始化。
+     */
+    private val roam = com.phoneagent.engine.runtime.RoamController()
+    /** 上一回合产出的推进语，在下一步开头注入对话上下文（避免执行阶段直接改 messages） */
+    private var roamPendingPrompt: String? = null
+
     /**
      * 执行阶段执行器（阶段 B4）：浏览器分流 → 转译/补参 → 完成判定 → 端侧代办 → 确认门 →
      * 执行+验证重试 → 留档/回注 → 连续失败引导。带 continue/return 的分支统一返回 StepOutcome。
@@ -379,6 +412,24 @@ class AgentEngine(
             },
             setAgentRunning = { running -> AgentAccessibilityService.agentRunning = running },
             addConversation = { role, content -> uiBridge.addConversation(role, content) },
+            // 漫游：完成/放弃只是回合产出，续跑与计数都走这里，绝不在这个 hook 里 stop
+            roaming = { roam.active },
+            onRoamTurn = { summary, blocked ->
+                val n = roam.markTurn()
+                roamPendingPrompt = roam.nextTurnPrompt(currentLang, summary, blocked)
+                _state.value = _state.value.copy(
+                    isRunning = true,
+                    roaming = true,
+                    roamTurns = n,
+                    phase = AgentState.Phase.ACTING,
+                    message = if (blocked) "漫游第 $n 轮受阻：$summary" else "漫游第 $n 轮产出：$summary",
+                )
+                uiBridge.addConversation(
+                    "assistant",
+                    "【漫游 · 第 $n 轮${if (blocked) "受阻" else "产出"}】$summary",
+                )
+                uiBridge.pushFloating("漫游第 $n 轮${if (blocked) "受阻" else "产出"}", "ACTING")
+            },
         ),
         record = com.phoneagent.engine.loop.ExecutionRecordHooks(
             recordStep = { step, action, status, before, after, reason ->
@@ -425,6 +476,8 @@ class AgentEngine(
                 fillMissingParam(translation, intent, snapshot, settingsVal)
             },
             execute = { action, snapshot -> safeExecute(action, snapshot) },
+            // R2：自适应 settle——观察总线静默窗口，不可用时内部退回固定等待
+            settle = { type -> com.phoneagent.device.provider.ObservationBusClient.settle(appContext, type) },
             reobserve = { observe() },
             ensureShellApproval = { action -> userGate.ensureShellApproval(action) },
             awaitActionConfirmation = { action -> userGate.awaitActionConfirmation(action) },
@@ -459,6 +512,7 @@ class AgentEngine(
             a11yDisconnectedNote = {
                 if (AgentAccessibilityService.instance == null) "（无障碍服务已断开）" else ""
             },
+            observationSeq = { com.phoneagent.device.provider.ObservationBusClient.latest?.seq ?: -1L },
         ),
         finish = com.phoneagent.engine.loop.ExecutionFinishHooks(
             finishTaskMemory = { status, note ->
@@ -813,6 +867,15 @@ class AgentEngine(
     private var decisionFailureStreak by store::decisionFailureStreak
     /** 连续「单步决策看门狗超时」次数：网络长期不通时用来收尾，见 cloudDecide */
     private var decisionTimeoutStreak = 0
+    /** P0 仪表：本轮云端决策的首 token 耗时（-1 = 未知/端侧），由 cloudDecide 写入、主循环消费后清空 */
+    @Volatile
+    private var lastDecisionFirstTokenMs: Long = -1L
+    /** P0 仪表：本轮云端决策的视觉来源标签，由 cloudDecide 写入、主循环消费后清空 */
+    @Volatile
+    private var lastDecisionVisionSource: String = ""
+    /** P0 仪表：本轮模型输出是否解析失败落到 give_up（与网络异常 Retry 分开统计） */
+    @Volatile
+    private var lastDecisionParseFailed: Boolean = false
     private var lastShellOutput by store::lastShellOutput
 
     private var pendingShellOutput by store::pendingShellOutput
@@ -970,6 +1033,47 @@ class AgentEngine(
 
     /** 提交任务到队列并开始处理（转发 [TaskLifecycle.start]，重构批次 5） */
     fun start(task: String) = lifecycle.start(task)
+
+    /** 当前是否处于漫游会话（UI 用它切换输入栏与停止按钮文案） */
+    val isRoaming: Boolean get() = roam.active
+    val roamTurnCount: Int get() = roam.turnCount
+
+    /**
+     * 开启漫游：把首条输入作为漫游起点，之后不因完成/放弃而停止。
+     * 走同一条队列入口，保证「同一时刻只有一个执行协程」的语义不变。
+     */
+    fun startRoam(task: String) {
+        if (task.isBlank()) return
+        // 配置缺失时不要先置 active：否则界面挂着"漫游中"却根本没有协程在跑
+        if (latestSettings?.configProblem != null) {
+            lifecycle.start(task) // 由统一入口写 ERROR 状态与「去配置」出口
+            return
+        }
+        roam.begin()
+        uiBridge.log(AgentLog.Level.INFO, "开启漫游：$task")
+        lifecycle.start(task)
+    }
+
+    /**
+     * 运行中追加用户指令：投进漫游信箱，下一步决策前注入，不排队、不开第二个协程。
+     * 非漫游态退回普通任务提交，保证任何入口的按钮都不会变成空操作。
+     */
+    fun submitRoamInstruction(text: String) {
+        if (text.isBlank()) return
+        if (roam.submit(text)) {
+            // 带标记写会话：漫游页据此筛出人话指令（conversation 里 user 还混有完整决策 prompt）
+            uiBridge.addConversation("user", "【指令】$text")
+            uiBridge.log(AgentLog.Level.INFO, "漫游指令已加入下一步：$text")
+        } else {
+            start(text)
+        }
+    }
+
+    /** 用户主动结束漫游：先关模式再停止，避免停止收尾又按"完成"归档 */
+    fun stopRoam() {
+        roam.end()
+        stop()
+    }
 
     /**
      * 重试最近一次任务：把它的**完整原文**重新提交一次。
@@ -1157,10 +1261,17 @@ class AgentEngine(
             .getOrDefault(com.phoneagent.data.store.ExecutionStrategy.AUTO)
 
     fun stop() {
+        // 所有停止路径（用户停止 / 硬故障 / 结束漫游）都会关掉漫游模式，
+        // 否则下次普通任务仍会被当作漫游无限跑
+        roam.end()
+        // R5：统一取消通道优先于一切在途请求——立刻取消 OkHttp 调用/停止消费流，不等协程调度
+        CancelBus.cancel()
         // 直答会话的停止旗标（Superagent 融合 Phase 4）：直答不走 ReAct 主循环，
         // cancelWorker 取消 job 协程同样能打断它，但旗标能让挂起点先做状态复位（状态中心清零）
         chatStopRequested = true
         lifecycle.cancelWorker()
+        // R1/R2：任务停止时主动退订 Provider 观察总线，避免悬挂订阅残留到下一次任务
+        scope.launch { runCatching { com.phoneagent.device.provider.ObservationBusClient.unsubscribe(appContext) } }
         // 用户主动停止：任务记忆收尾为「已中断」，否则记忆页会永远显示「进行中」。
         // 没有进行中的任务时 finishTaskMemory 内部直接返回，不会凭空写库
         finalizer.finishTaskMemory(TaskMemoryEntry.STATUS_ABORTED)
@@ -1186,6 +1297,7 @@ class AgentEngine(
             phase = AgentState.Phase.IDLE,
             retryingNote = "",
             failureKind = AgentState.FailureKind.UNKNOWN,
+            roaming = false,
         )
         safeResetRuntime(null, null)
         // 复用的截图缓存必须随任务结束释放：一张全屏位图动辄 8MB 原生内存，
@@ -1246,9 +1358,12 @@ class AgentEngine(
      *   0 = 全新任务
      */
     private suspend fun run(task: String, plan: TaskPlan? = null, startStep: Int = 0) {
+        // 漫游会话在用户主动结束时不算"任务失败"：按中断归档，异常仍按失败归档
+        val roamingRun = roam.active
         // 由 runInner 在创建任务记忆时把引用带出来，作为「本次任务的记忆」的唯一凭据
         var owned: TaskMemoryEntry? = null
         var cancelled = false
+        var abnormal = false
         try {
             // 新任务一律从「未搁置」开始：上一个任务的搁置标志不能带过来，否则任务起来就挂住
             store.setPaused(false)
@@ -1259,13 +1374,17 @@ class AgentEngine(
             cancelled = true
             throw e
         } catch (e: Throwable) {
+            abnormal = true
             // runInner 内的未捕获异常在此收敛，不让它穿透到 processQueue ——
             // 否则队列协程会被一起带走，界面永久停在「运行中」、后续排队任务也不再执行
             uiBridge.log(AgentLog.Level.ERROR, "任务异常终止：${e.message}", e.stackTraceToString().take(1200))
             safeResetRuntime(owned?.taskId, "任务异常终止：${e.message ?: e.javaClass.simpleName}")
         } finally {
             val mem = owned
-            if (mem != null) finalizer.finishTaskMemory(mem.taskId, TaskMemoryEntry.STATUS_FAILED)
+            if (mem != null) finalizer.finishTaskMemory(
+                mem.taskId,
+                if (roamingRun && !abnormal) TaskMemoryEntry.STATUS_ABORTED else TaskMemoryEntry.STATUS_FAILED,
+            )
             // 归档本次任务会话（侧边栏数据源）。与上面同理按 taskId 归属，
             // 且不能有挂起调用：协程已被取消时挂起点会直接抛出，收尾就丢了
             mem?.taskId?.let { telemetry.settleTaskSession(it, cancelled) }
@@ -1394,6 +1513,8 @@ class AgentEngine(
         taskSettingsVal = settingsVal
         // 动作模式：整个任务期间固定不动（每步读同一个值，档位不会中途漂移）
         activeActionMode = ActionMode.fromKey(settingsVal.actionMode)
+        // 端侧 3B 视觉决策开关随任务设置生效（默认关闭，需真机评测达标后开启）
+        com.phoneagent.device.vision.OnDeviceVisionDecider.enabled = settingsVal.enableOnDeviceVisionDecision
         uiBridge.log(AgentLog.Level.INFO, "动作模式=${activeActionMode.label}（${activeActionMode.key}）")
         val lang = runCatching { PromptLang.valueOf(settingsVal.promptLanguage) }.getOrDefault(PromptLang.CN)
         currentLang = lang
@@ -1408,6 +1529,8 @@ class AgentEngine(
         val effectiveHasVision = decisionConfig.mainSeesImage(settingsVal) && settingsVal.attachScreenshot
         // 技能区块：可用 MCP 技能（含参数）+ 调用格式 + 已停用技能，随系统提示注入（一次任务构建一次）
         val skillsPrompt = skillRunner.skillPromptText()
+        // 漫游是会话级模式：任务开始时取一次快照，全程不变（用户中途结束会取消协程，不会半途切回任务模式）
+        val roamingNow = roam.active
         val messages = mutableListOf<ChatMessageDto>().apply {
             // task 只用于按任务类型裁剪与当下无关的大块（见 TaskKindDetector），不参与正文渲染
             add(ChatMessageDto(role = "system", content = listOf(ContentPart(type = "text", text = AgentPrompts.system(lang, settingsVal.systemPrompt, effectiveHasVision, executionCore.shellChannelAvailable(), skills = skillsPrompt, actionMode = activeActionMode, task = task)))))
@@ -1417,6 +1540,17 @@ class AgentEngine(
                 PromptLang.CN -> "执行通道（无障碍/Shizuku）由端侧自动选择，无需你指定。打开应用用 open_app（写应用名即可）；目标定位与坐标计算全部由端侧完成，你不输出像素坐标。"
                 PromptLang.EN -> "Execution channel (accessibility/Shizuku) is auto-selected on-device; you never specify it. Open apps with open_app (write the app name); target location and coordinate computing are all handled on-device — you never output pixel coordinates."
             }))))
+        }
+        // 漫游行为约定：和任务模式只差这一条系统消息，后续观察/决策/执行链路完全复用。
+        // 放在 hook 之前，保证 hook 里的增强件看到的也是漫游口径。
+        if (roamingNow) {
+            messages.add(
+                ChatMessageDto(
+                    role = "system",
+                    content = listOf(ContentPart(type = "text", text = roam.systemPrompt(lang))),
+                ),
+            )
+            uiBridge.log(AgentLog.Level.INFO, "漫游模式已开启：无终点运行，完成意图按回合产出处理")
         }
         // Hook 管线：任务级系统提示扩展（记忆/环境摘要等增强件在此注入；单个 hook 失败不影响其余）
         AgentHookRegistry.runSystemHooks(
@@ -1451,7 +1585,9 @@ class AgentEngine(
             uiBridge.log(AgentLog.Level.INFO, "副屏模式已启用：任务在模拟副屏上运行（display=${virtualDisplay?.displayId}）")
         }
 
-        val maxSteps = settingsVal.maxSteps
+        // 漫游没有终点：步数上限交给护栏（LoopGuard）而不是循环壳，避免"跑满 N 步自动停"。
+        // TaskRunner 约定 maxSteps<=0 表示不设上限，正好复用。
+        val maxSteps = if (roamingNow) 0 else settingsVal.maxSteps
         // 无局部步数变量：步数起点与推进全部由 TaskRunner 持有（续传时从 startStep 起算）
         // 无障碍服务在本任务中是否观测到过在线：用于识别"任务中途掉线"（vivo 安全守护清除授权等）。
         // 服务一旦中途掉线，读屏与操作通道全断，继续跑只会变成"读不到→反复重启应用"的盲循环（真机 BUG 22）
@@ -1467,9 +1603,11 @@ class AgentEngine(
             task = task,
             phase = AgentState.Phase.OBSERVING,
             startedAtMillis = System.currentTimeMillis(),
+            roaming = roamingNow,
+            roamTurns = roam.turnCount,
         )
         uiBridge.maybeStartFloating()
-        uiBridge.pushFloating("开始执行", "OBSERVING")
+        uiBridge.pushFloating(if (roamingNow) "开始漫游" else "开始执行", "OBSERVING")
         // 主循环壳（阶段 B2）：搁置等待 / 取消检查 / 步数推进 / 重试回退 / 失败与最大步数收尾
         // 全部收口到 TaskRunner；每轮固定三步（观察 → 决策 → 执行），各自返回 StepOutcome。
         val taskRunner = com.phoneagent.engine.loop.TaskRunner(
@@ -1532,7 +1670,9 @@ class AgentEngine(
         // 阶段产物（快照/标注图/语义快照/截图/页面记忆提示）由 StepSession 承载，交给后续阶段复用。
         val stepRunner = com.phoneagent.engine.loop.StepRunner(
             observe = com.phoneagent.engine.loop.StepPhase { session ->
+                val observeT0 = System.nanoTime()
                 val outcome = observationPhase.run(session)
+                session.timing.observeMs = (System.nanoTime() - observeT0) / 1_000_000
                 // 观察段只要没失败就回写两项跨步任务态（与迁移前一致）：
                 // - a11ySeenAlive：迁移前在无障碍检查处就地赋值，这里在段尾统一回写，效果相同
                 // - lastSnapshot：迁移前在广告过滤后赋值；唯一的差异是「广告自动关闭后提前进入
@@ -1543,10 +1683,39 @@ class AgentEngine(
                 }
                 outcome
             },
-            decide = decisionPhase,
+            decide = com.phoneagent.engine.loop.StepPhase { session ->
+                val decideT0 = System.nanoTime()
+                val outcome = decisionPhase.run(session)
+                session.timing.decisionMs = (System.nanoTime() - decideT0) / 1_000_000
+                session.timing.localDecision = session.fromLocal
+                // P0 仪表：消费 cloudDecide 写入的首 token / 视觉来源（端侧决策无云端值，保持 -1 / 空）
+                session.timing.firstTokenMs = lastDecisionFirstTokenMs.also { lastDecisionFirstTokenMs = -1L }
+                session.timing.visionSource = lastDecisionVisionSource.also { lastDecisionVisionSource = "" }
+                session.timing.parseFailed = lastDecisionParseFailed.also { lastDecisionParseFailed = false }
+                outcome
+            },
             execute = executionPhase,
         )
         taskRunner.run(maxSteps, startStep = startStep) { s ->
+            // 漫游的用户指令与回合推进语在「下一步开始」注入：
+            // - 用户指令优先级最高，模型在这一步就会看到并据此决策，不必等当前回合结束
+            // - 推进语来自上一回合的 finish/give_up，告诉模型"继续"而不是"退出"
+            if (roamingNow) {
+                roamPendingPrompt?.takeIf { it.isNotBlank() }?.let { prompt ->
+                    messages.add(ChatMessageDto(role = "user", content = listOf(ContentPart(type = "text", text = prompt))))
+                }
+                roamPendingPrompt = null
+                roam.drain().forEach { text ->
+                    messages.add(
+                        ChatMessageDto(
+                            role = "user",
+                            content = listOf(ContentPart(type = "text", text = "用户随时指令（最高优先级）：$text")),
+                        ),
+                    )
+                    // 用户消息在 submitRoamInstruction 时已即时上屏，这里不再重复写一遍
+                    uiBridge.log(AgentLog.Level.INFO, "漫游收到用户指令：$text")
+                }
+            }
             // 留档槽按步清空：上一步的截图/控件绝不能当成这一步的证据展示
             store.stepShotScreenshot = null
             store.stepShotRegions = null
@@ -1563,6 +1732,17 @@ class AgentEngine(
             val elapsedMs = (System.nanoTime() - stepT0) / 1_000_000
             val overBudget = com.phoneagent.engine.loop.StepBudget.exceeded(elapsedMs)
             telemetry.recordStepMs(elapsedMs, overBudget)
+            // P0 仪表：每步一条结构化耗时记录（观察/决策/转译/执行/稳定等待/重试），落 DebugRecordsStore 并导出
+            if (outcome is com.phoneagent.engine.loop.StepOutcome.Retry) {
+                session.timing.retryCount = 1
+                // 网络/决策异常回退不计步；与模型输出解析失败（parseFailed）分开归因
+                session.timing.retryReason = "decision_exception"
+            }
+            runCatching {
+                telemetry.recordStepTiming(
+                    session.timing.build(store.currentTaskId, store.currentTaskName, elapsedMs),
+                )
+            }
             if (overBudget && outcome == com.phoneagent.engine.loop.StepOutcome.Continue) {
                 uiBridge.log(
                     AgentLog.Level.WARN,
@@ -1588,14 +1768,31 @@ class AgentEngine(
     }
 
     /**
-     * 构造送往 AI 决策的消息列表：**完整保留本任务的全部对话历史**，不做轮次截断。
+     * 构造送往 AI 决策的消息列表：**稳定前缀 + 最近 K 步执行反馈 + 当前轮**（见 [ContextWindow]）。
      *
-     * 早先只带最近几轮，长线任务里模型会忘掉前面点过什么、填过什么、哪条路已证明走不通，
-     * 于是重复尝试甚至回退已完成的步骤。这里改为全量发送：系统消息在前，其后是
-     * 本任务按时间追加的全部动作与结果，最后追加当前轮 user 消息。
+     * 原先全量发送本任务的全部历史：长线任务里 prompt 随步数线性膨胀，每一步都为全部旧反馈重复付
+     * prefill/TTFT。现在更早的步骤整步丢弃——进度由当轮 user 消息里的「本任务已执行的操作」时间线、
+     * 任务记忆与页面记忆承载（它们本就为「历史被压缩后仍能感知进度」而建）。
      */
-    private fun chatHistory(messages: List<ChatMessageDto>, currentUserMsg: ChatMessageDto): List<ChatMessageDto> =
-        messages + currentUserMsg
+    private fun chatHistory(messages: List<ChatMessageDto>, currentUserMsg: ChatMessageDto): List<ChatMessageDto> {
+        val window = com.phoneagent.engine.loop.ContextWindow.build(
+            messages, currentUserMsg, com.phoneagent.engine.runtime.EngineLimits.HISTORY_KEEP_STEPS,
+        )
+        if (window.droppedMessages > 0) {
+            uiBridge.log(
+                AgentLog.Level.INFO,
+                "上下文窗口：保留最近 ${window.keptSteps}/${window.totalSteps} 步反馈，丢弃 ${window.droppedMessages} 条旧消息" +
+                    "（字符 ${window.charsBefore} → ${window.charsAfter}）",
+            )
+        } else {
+            // 基线指标：未触发裁剪时也记一行上下文规模，便于对照裁剪前后的单步耗时
+            uiBridge.log(
+                AgentLog.Level.INFO,
+                "决策上下文：${window.totalSteps} 步反馈（全部保留），文本 ${window.charsAfter} 字符",
+            )
+        }
+        return window.messages
+    }
 
     /**
      * 参数缺失补全：当转译结果因缺少必需参数 [IntentTranslator.TranslationResult.MissingParam]
@@ -1841,48 +2038,49 @@ class AgentEngine(
                 )
             }
         }
-        // 记忆与经验规则：两者互斥去重（同一条内容只注入一遍），故必须一起算
-        val (memoryText, ruleText) = contextInjector.memoryAndRules(task, snapshot)
-        // 云端执行文档：任务命中的标准操作流程。规划阶段已注入过一次，这里用**当前前台包名**再匹配一次——
-        // 任务中途才切进目标应用（比如先在外卖 App 下单、跳到支付宝付款）时也能拿到对应手册。
-        // 正文有磁盘缓存，正常情况下是本地读取，不增加决策延迟；离线/失败有一分钟冷却（见 AgentDocRepository）。
-        // 但索引过期/正文缺失时会真打网络（callTimeout 20s），必须和方法文档同一档超时：
-        // 文档只是增强信息，不能反过来把决策拖住。
-        val docHint = if (settingsVal.docSyncEnabled) {
-            withTimeoutOrNull(METHOD_DOC_STEP_TIMEOUT_MS) {
-                tryOrNull("执行文档检索失败") {
-                    docRepository?.docsFor(task, snapshot.packageName, settingsVal)
-                }
-            }?.takeIf { it.isNotEmpty() }
-                ?.let { AgentPrompts.docsBlock(currentLang, it) }
-                .orEmpty()
-        } else ""
         // 页面语境脱敏只做一次：下面「补检索」与提示词正文用的是同一段文本，
         // 原先各算一次，长页面下等于多扫一遍全量数字
         val safeContextHint = DataSanitizer.sanitize(annotated.contextHint)
-        // 执行期方法文档：按「任务 + 当前前台应用」在本地检索（离线可用，网络只做后台增量同步）。
-        // 前台包名就是当前的页面状态——任务中途切进目标应用时，能换到那个应用的方法文档。
-        // 命中才注入紧凑块（预算 450 字符）；第一步没命中时明确说一次"没有方法文档"，
-        // 之后不重复刷屏（规划阶段已经说过一遍，执行期只做与当前页面相关的增量提示）。
-        var stepDocs = methodDocRetriever.retrieveSafely(
-            task = task,
-            foregroundPackage = snapshot.packageName,
-            timeoutMs = METHOD_DOC_STEP_TIMEOUT_MS,
-            limit = 2,
-        )
-        // 任务描述本身太笼统时（比如「帮我处理一下」），补一次「当前页面语境」检索；
-        // 只在首次没命中时补查，避免把页面噪声词混进正常检索把结果带偏。
-        if (stepDocs.isEmpty() && safeContextHint.isNotBlank()) {
-            val pageContext = safeContextHint.take(30)
-            if (pageContext.isNotBlank()) {
-                stepDocs = methodDocRetriever.retrieveSafely(
-                    task = "$task $pageContext",
+        // 决策准备并行化：记忆/规则、执行文档、方法文档三路互不依赖，并发取数后再拼提示词。
+        // 三路以本地/磁盘为主（文档索引过期才打网络，已有超时兜底），并行后单步准备耗时取最慢一路。
+        val (memoryRules, docHint, stepDocs) = coroutineScope {
+            val memoryRulesDeferred = async { contextInjector.memoryAndRules(task, snapshot) }
+            val docHintDeferred = async {
+                if (settingsVal.docSyncEnabled) {
+                    withTimeoutOrNull(METHOD_DOC_STEP_TIMEOUT_MS) {
+                        tryOrNull("执行文档检索失败") {
+                            docRepository?.docsFor(task, snapshot.packageName, settingsVal)
+                        }
+                    }?.takeIf { it.isNotEmpty() }
+                        ?.let { AgentPrompts.docsBlock(currentLang, it) }
+                        .orEmpty()
+                } else ""
+            }
+            val stepDocsDeferred = async {
+                var docs = methodDocRetriever.retrieveSafely(
+                    task = task,
                     foregroundPackage = snapshot.packageName,
                     timeoutMs = METHOD_DOC_STEP_TIMEOUT_MS,
                     limit = 2,
                 )
+                // 任务描述本身太笼统时（比如「帮我处理一下」），补一次「当前页面语境」检索；
+                // 只在首次没命中时补查，避免把页面噪声词混进正常检索把结果带偏。
+                if (docs.isEmpty() && safeContextHint.isNotBlank()) {
+                    val pageContext = safeContextHint.take(30)
+                    if (pageContext.isNotBlank()) {
+                        docs = methodDocRetriever.retrieveSafely(
+                            task = "$task $pageContext",
+                            foregroundPackage = snapshot.packageName,
+                            timeoutMs = METHOD_DOC_STEP_TIMEOUT_MS,
+                            limit = 2,
+                        )
+                    }
+                }
+                docs
             }
+            Triple(memoryRulesDeferred.await(), docHintDeferred.await(), stepDocsDeferred.await())
         }
+        val (memoryText, ruleText) = memoryRules
         if (_state.value.stepCount == 0) {
             if (stepDocs.isEmpty()) {
                 uiBridge.log(AgentLog.Level.INFO, "方法文档：没有对应方法，按常规探索继续")
@@ -1932,6 +2130,10 @@ class AgentEngine(
         uiBridge.pushFloating("正在思考下一步", "THINKING")
         // 实时展示发送给 AI 的决策上下文
         uiBridge.pushThinking(sent = userText)
+        // P0/R3：本轮决策发起前清零上一轮遗留的仪表字段——超时/异常提前返回时不会把上一步的值算到本步
+        lastDecisionFirstTokenMs = -1L
+        lastDecisionParseFailed = false
+        lastDecisionVisionSource = ""
         val startNano = System.nanoTime()
         // 主模型能识图（三态合流见 mainSeesImage）时把截图直接交给它；否则只收视觉描述后的文本，
         // 避免不支持图片的模型因 image_url 报错（旧行为是恒不发图，这里改为按能力发）
@@ -2007,6 +2209,9 @@ class AgentEngine(
             uiBridge.log(AgentLog.Level.ERROR, "AI 调用失败：${err.message ?: err.javaClass.simpleName}")
             throw err
         }
+        // P0 仪表：把首 token 耗时交给主循环的 StepTiming（此处有 AiDecision 的实测值）
+        lastDecisionFirstTokenMs = decision.firstTokenMs
+        lastDecisionParseFailed = decision.parseFailed
         // 决策已完成：正文已落 trace（可在步骤卡的"原始数据"里回看），清空流式回显避免与下一步混淆
         _decisionStream.value = ""
         // 重试提示同理只在"正在等"时成立：这一轮既然拿到了结果，提示必须撤掉，
@@ -2108,6 +2313,7 @@ class AgentEngine(
             hasDescription = !desc.isNullOrBlank(),
             cloudVision = cloudVision,
         )
+        lastDecisionVisionSource = visionSource.label
         val visionModel = VisionRouting.modelOf(
             source = visionSource,
             cloudModel = visionCfg?.model ?: "",
@@ -2146,7 +2352,10 @@ class AgentEngine(
             // 独立审核者复核：防止执行者脑补现状/点到不存在的控件（仅关键/无元素证据意图进入审核）
             uiBridge.log(AgentLog.Level.INFO, "审核者复核意图…")
             _state.value = _state.value.copy(message = "审核者复核意图…")
-            reviewAction(task, snapshot, annotated, intent, settingsVal)
+            // 性能记账：审核是一次完整云端往返，单独计入阶段耗时，长任务里能看出它占了多少
+            com.phoneagent.engine.perf.StageTiming.measure(store.currentTaskId, "审核AI") {
+                reviewAction(task, snapshot, annotated, intent, settingsVal)
+            }
         } else {
             intent
         }
@@ -2190,7 +2399,8 @@ class AgentEngine(
         // 看门狗（真机 BUG 24）：审核调用只有 OkHttp readTimeout 兜底，网关保活时永不触发——
         // 美团外卖任务在第 39 步后的审核调用挂起，主循环静默卡死 15 分钟。
         // 超时/失败一律降级放行执行者意图：审核是增强置信而非放行前置，不能反过来卡死任务。
-        val raw = withVisionWatchdog(WATCHDOG_DECIDE_MS) {
+        // 性能：审核用独立看门狗（15s），不再与主决策共用 45s——它只阻塞当前步，不触发重试。
+        val raw = withVisionWatchdog(com.phoneagent.engine.runtime.EngineLimits.WATCHDOG_REVIEW_MS) {
             aiClient.chat(
                 baseUrl = baseUrl, apiKey = apiKey, model = model,
                 messages = messages, temperature = 0.1,
@@ -2198,7 +2408,10 @@ class AgentEngine(
             ).getOrNull()
         } ?: run {
             Overlays.impl?.updateReviewText("审核超时或失败，沿用执行者「${intent.intent}」")
-            uiBridge.log(AgentLog.Level.WARN, "审核 AI 超时（${WATCHDOG_DECIDE_MS / 1000}s）或失败，降级放行执行者意图")
+            uiBridge.log(
+                AgentLog.Level.WARN,
+                "审核 AI 超时（${com.phoneagent.engine.runtime.EngineLimits.WATCHDOG_REVIEW_MS / 1000}s）或失败，降级放行执行者意图",
+            )
             return intent
         }
         val root = runCatching { json.parseToJsonElement(EngineRules.extractJsonObject(raw)).jsonObject }.getOrNull()

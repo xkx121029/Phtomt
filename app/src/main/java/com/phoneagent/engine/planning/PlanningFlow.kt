@@ -4,6 +4,7 @@ import com.phoneagent.core.ai.AiClient
 import com.phoneagent.core.ai.ApiProtocol
 import com.phoneagent.core.ai.ChatMessageDto
 import com.phoneagent.core.ai.ContentPart
+import com.phoneagent.core.cancel.CancelBus
 import com.phoneagent.data.prefs.AppSettings
 import com.phoneagent.domain.model.ClarificationOption
 import com.phoneagent.engine.AgentPrompts
@@ -19,7 +20,9 @@ import com.phoneagent.engine.runtime.EngineStore
 import com.phoneagent.engine.runtime.UiBridge
 import com.phoneagent.engine.context.ContextInjector
 import com.phoneagent.data.store.MemoryStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -62,6 +65,9 @@ internal class PlanningFlow(
      * 判定口径收口在 [AppSettings.Settings.configProblem]，与执行侧共用同一份。
      */
     private fun configProblem(): String? = runCatching { settingsSnapshot().configProblem }.getOrNull()
+
+    /** R5：当前规划协程句柄——取消规划时连同在途模型请求一并停掉，不再只是改 UI 相位 */
+    private var planningJob: Job? = null
 
     /** 记下一次澄清往来（问题 + 选择），供 Agent 页在任务流里成组保留；新一轮输入时清空 */
     private fun rememberClarify(question: String, answer: String) {
@@ -117,7 +123,10 @@ internal class PlanningFlow(
         // 新一轮输入：作废上一轮算好的会话承接块（它对应的是上一轮的输入与历史）
         store.sessionContextCache = null
         ui.log(com.phoneagent.domain.model.AgentLog.Level.INFO, "开始规划任务：$task")
-        scope.launch {
+        // R5：新规划开始，清除上一轮取消状态
+        CancelBus.begin()
+        planningJob?.cancel()
+        planningJob = scope.launch {
             // 「动手前先出计划」关闭（默认）时跳过整个规划阶段，直接进执行。
             // 这里只跳过「先出计划让人确认」：任务上下文注入、方法文档检索、权限检查、会话承接
             // 都在执行链（AgentEngine.run）里照常进行，第一步决策所需的信息由执行链自己取。
@@ -154,6 +163,9 @@ internal class PlanningFlow(
                     ui.pushFloating("规划失败", "ERROR")
                 }
                 settlePlanPhase()
+            } catch (e: CancellationException) {
+                // 用户取消规划属于控制流：原样抛出，不能被下面的通用异常改写成 Error 相位
+                throw e
             } catch (e: Exception) {
                 store.planPhase.value = PlanPhase.Error("规划出错：${e.message}")
                 ui.log(com.phoneagent.domain.model.AgentLog.Level.ERROR, "规划异常：${e.message}")
@@ -208,13 +220,18 @@ internal class PlanningFlow(
         ui.clearFloatingQuery()
         store.planStream.value = ""
         store.planPhase.value = PlanPhase.Planning
-        scope.launch {
+        // R5：新一轮澄清后规划开始，清除上一轮取消状态
+        CancelBus.begin()
+        planningJob?.cancel()
+        planningJob = scope.launch {
             try {
                 store.planPhase.value = planWithRepair(task, question, option.label) { delta -> store.planStream.value += delta }
                 if (store.planPhase.value is PlanPhase.Error) {
                     ui.log(com.phoneagent.domain.model.AgentLog.Level.ERROR, "重新规划失败（含纠错重发后仍无法解析）")
                 }
                 settlePlanPhase()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 store.planPhase.value = PlanPhase.Error("重新规划出错：${e.message}")
                 ui.log(com.phoneagent.domain.model.AgentLog.Level.ERROR, "重新规划异常：${e.message}")
@@ -237,6 +254,11 @@ internal class PlanningFlow(
     }
 
     fun cancelPlanning() {
+        // R5：统一取消通道——立刻取消在途规划请求（chatStream 的 OkHttp 调用/流消费），
+        // 而不只是把相位改回 Idle；协程取消与 CancelBus 双保险
+        CancelBus.cancel()
+        planningJob?.cancel()
+        planningJob = null
         ui.clearFloatingQuery()
         store.planPhase.value = PlanPhase.Idle
         store.pendingTask = ""

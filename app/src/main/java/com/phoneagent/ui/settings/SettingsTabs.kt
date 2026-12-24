@@ -151,19 +151,39 @@ internal fun SettingsTabs(
             tone = SettingsTone.Brand,
         ) {
             Column(Modifier.padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Sm)) {
+                // order 里一旦出现漫游，MainTabs 的老配置兜底就失效；
+                // 此时开关显示的是「开」，必须同步写进 visible 才不会调完顺序就没了
+                fun persistOrder(list: List<String>) {
+                    val roamWasFallback = MainTabs.ROAM !in st.tabOrder
+                    st.tabOrder = list
+                    if (roamWasFallback && MainTabs.ROAM in list && MainTabs.ROAM !in st.tabVisible) {
+                        st.tabVisible = st.tabVisible + MainTabs.ROAM
+                    }
+                    save()
+                }
                 orderedIds.forEachIndexed { index, id ->
                     val spec = MainTabs.specOf(id) ?: return@forEachIndexed
                     if (index > 0) SettingsDivider(inset = false)
                     TabConfigRow(
                         spec = spec,
                         canHide = id !in MainTabs.pinned,
-                        visible = id in MainTabs.pinned || id in st.tabVisible,
+                        // 与 MainTabs.visibleTabs 的老配置兜底保持一致：新增 Tab 不在 order 里
+                        // 时强制可见，设置页也必须显示成「开」，否则开关与实际导航对不上。
+                        visible = id in MainTabs.pinned || id in st.tabVisible ||
+                            (id == MainTabs.ROAM && id !in st.tabOrder),
                         canMoveUp = index > 0,
                         canMoveDown = index < orderedIds.lastIndex,
                         onVisibleChange = { vis ->
                             buzz()
-                            st.tabVisible = if (vis) (st.tabVisible + id).distinct()
-                            else st.tabVisible - id
+                            if (vis) {
+                                st.tabVisible = (st.tabVisible + id).distinct()
+                            } else {
+                                // 主动关掉新 Tab 时写进 order 让兜底失效，否则下次又被放回
+                                if (id == MainTabs.ROAM && id !in st.tabOrder) {
+                                    st.tabOrder = orderedIds
+                                }
+                                st.tabVisible = st.tabVisible - id
+                            }
                             save()
                         },
                         onMoveUp = {
@@ -173,8 +193,7 @@ internal fun SettingsTabs(
                                 val prev = list[index - 1]
                                 list[index - 1] = list[index]
                                 list[index] = prev
-                                st.tabOrder = list
-                                save()
+                                persistOrder(list)
                             }
                         },
                         onMoveDown = {
@@ -184,8 +203,7 @@ internal fun SettingsTabs(
                                 val next = list[index + 1]
                                 list[index + 1] = list[index]
                                 list[index] = next
-                                st.tabOrder = list
-                                save()
+                                persistOrder(list)
                             }
                         },
                     )

@@ -25,6 +25,13 @@ data class AgentState(
      */
     val retryingNote: String = "",
     /**
+     * 漫游模式：没有终态目标，主循环不因「完成 / 放弃」停止，用户指令可随时插入。
+     * 只用于 UI 呈现与运行状态判定；执行分支通过引擎快照读取同一份事实。
+     */
+    val roaming: Boolean = false,
+    /** 漫游已产出的回合数（finish / give_up 在漫游下各算一回合） */
+    val roamTurns: Int = 0,
+    /**
      * 本次失败的原因分类（[phase] = ERROR 时有效）。
      *
      * 只用于界面呈现：失败卡据此换标题与出口按钮。用枚举而不是让 UI 去猜 message 文案，

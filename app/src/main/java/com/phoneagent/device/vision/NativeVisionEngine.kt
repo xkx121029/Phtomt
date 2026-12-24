@@ -214,7 +214,55 @@ object NativeVisionEngine {
         return rgb
     }
 
+    /**
+     * R4 端侧 3B 意图分类轻量通路（无图片）：纯文本 prompt + GBNF 约束输出。
+     * 与 [detect] 共用串行锁（llama_context 非线程安全）；未加载/加载失败/原生报错返回 null。
+     */
+    suspend fun classifyIntent(
+        context: Context,
+        prompt: String,
+        grammar: String,
+        maxTokens: Int = 16,
+    ): String? = detectLock.withLock {
+        withContext(Dispatchers.Default) {
+            if (!init(context)) return@withContext null
+            runCatching {
+                nativeClassify(handle, prompt, grammar, maxTokens)
+            }.getOrNull()?.takeIf { it.isNotBlank() && !it.startsWith("__ERR") }
+        }
+    }
+
+    /**
+     * 端侧 3B 视觉决策通路（带图 + 任务 + GBNF 约束输出意图 JSON）。
+     * 与 [detect] / [classifyIntent] 共用串行锁（llama_context 非线程安全）；
+     * 缩放与 RGB 转换复用 [nativeDetectSignal] 的 960 口径；未加载/原生报错返回 null。
+     * [prompt] 中必须含 `__HPA_IMAGE__` 占位符供原生层替换为媒体标记。
+     */
+    suspend fun detectDecision(
+        context: Context,
+        bitmap: Bitmap,
+        prompt: String,
+        grammar: String,
+        maxTokens: Int = 128,
+        timeoutS: Int = 30,
+    ): String? = detectLock.withLock {
+        withContext(Dispatchers.Default) {
+            if (!init(context)) return@withContext null
+            val scaled = scaleToMax(bitmap, 960)
+            val rgb = toRgb(scaled)
+            runCatching {
+                nativeDetectDecision(handle, rgb, scaled.width, scaled.height, prompt, grammar, maxTokens, timeoutS)
+            }.getOrNull()?.takeIf { it.isNotBlank() && !it.startsWith("__ERR") }
+        }
+    }
+
     private external fun nativeLoadLibs(): String?
+    private external fun nativeClassify(
+        handle: Long,
+        prompt: String,
+        grammar: String,
+        maxTokens: Int,
+    ): String
     private external fun nativeInit(modelPath: String, mmprojPath: String, threads: Int): Long
     private external fun nativeFree(handle: Long)
     private external fun nativeError(handle: Long): String
@@ -227,6 +275,16 @@ object NativeVisionEngine {
         userPrompt: String,
         maxTokens: Int,
         temperature: Float,
+    ): String
+    private external fun nativeDetectDecision(
+        handle: Long,
+        rgb: ByteArray,
+        width: Int,
+        height: Int,
+        prompt: String,
+        grammar: String,
+        maxTokens: Int,
+        timeoutS: Int,
     ): String
 
     private val lastRuntimeError: String

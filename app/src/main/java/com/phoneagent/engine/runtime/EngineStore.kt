@@ -14,6 +14,7 @@ import com.phoneagent.domain.model.ScreenSnapshot
 import com.phoneagent.domain.model.StepRecord
 import com.phoneagent.domain.rules.EngineRules
 import com.phoneagent.device.vision.StepShot
+import com.phoneagent.device.vision.StepTiming
 import com.phoneagent.device.vision.StepTrace
 import com.phoneagent.domain.model.TaskPlan
 import com.phoneagent.engine.AgentEngine
@@ -174,6 +175,9 @@ internal class EngineStore {
     /** 每步 AI 决策的详细追踪（Debug「按任务分类」页面展示） */
     private val _traces = MutableStateFlow<List<StepTrace>>(emptyList())
     val traces: MutableStateFlow<List<StepTrace>> get() = _traces
+    /** P0 仪表：单步耗时结构化记录（每步一条，落 DebugRecordsStore 并随调试记录导出） */
+    private val _timings = MutableStateFlow<List<StepTiming>>(emptyList())
+    val timings: MutableStateFlow<List<StepTiming>> get() = _timings
 
     // ---- 环形缓冲写入（并发安全）----
     /*
@@ -193,6 +197,10 @@ internal class EngineStore {
 
     fun appendTrace(trace: StepTrace) {
         _traces.appendCapped(trace, EngineLimits.MAX_TRACES)
+    }
+
+    fun appendTiming(timing: StepTiming) {
+        _timings.appendCapped(timing, EngineLimits.MAX_TRACES)
     }
 
     fun appendMemoryEvent(event: MemoryEvent) {

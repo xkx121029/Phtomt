@@ -64,6 +64,17 @@ interface OverlayPort {
 
     fun hidePageMarks()
 
+    /**
+     * 显示一条屏幕标注（画圈 / 箭头 / 文字），新标注覆盖旧标注。
+     *
+     * 复用悬浮窗覆盖层（TYPE_APPLICATION_OVERLAY）绘制，纯视觉提示：
+     * 不点击、不拦截触摸、不依赖无障碍；无悬浮窗权限时返回 false（由调用方回注原因）。
+     */
+    fun showAnnotation(context: Context, annotation: ScreenAnnotation): Boolean
+
+    /** 撤下当前屏幕标注（幂等；自动消失由服务自己计时） */
+    fun hideAnnotation()
+
     /** 悬浮窗内用户操作（批准 / 澄清 / 指导 / 停止）回调；null 表示注销 */
     fun setInteractionHandler(handler: ((action: String, payload: String) -> Unit)?)
 

@@ -165,6 +165,13 @@ fun AgentScreen(
     val liveTraces = remember(traces, conversationStart) { traces.filter { it.taskId >= conversationStart } }
 
     var draft by rememberSaveable { mutableStateOf("") }
+    // 空闲时用户预先勾选的「漫游模式」；一旦起跑，真实形态以引擎状态为准
+    var roamRequested by rememberSaveable { mutableStateOf(false) }
+    val roaming = agent.roaming || roamRequested
+    LaunchedEffect(agent.isRunning, agent.roaming) {
+        // 停止 / 结束后取消预选，避免下一次普通任务被上一次的漫游勾选带偏
+        if (!agent.isRunning && !agent.roaming) roamRequested = false
+    }
     // 用户本轮是否已经明确选了「截图模式」：选了就不再反复追问，但这条选择只在本次会话内有效
     var screenshotModeChosen by rememberSaveable { mutableStateOf(false) }
     // 发送前预检拦下的待发任务：用户做完「开启无障碍 / 仍然尝试」的选择后才真正起跑
@@ -248,6 +255,7 @@ fun AgentScreen(
         planPhase is PlanPhase.Planning -> ComposerMode.LOCKED
         // 待批准的步骤清单与「批准并开始 / 取消」都搬进输入栏，任务流里不再出卡片
         planPhase is PlanPhase.AwaitingApproval -> ComposerMode.PLAN_APPROVAL
+        agent.isRunning && roaming -> ComposerMode.ROAM_FOLLOW_UP
         agent.isRunning -> ComposerMode.QUEUE_FOLLOW_UP
         else -> ComposerMode.NEW_TASK
     }
@@ -264,10 +272,18 @@ fun AgentScreen(
                 submittedTask = text
                 // 新任务一律切回实时视图：主区域打开新任务，旧任务退到侧边栏
                 selectedTaskId = -1L
-                // 开关决定是否先出计划：关（默认）直接执行，开才进入计划确认
-                if (planBeforeAct) vm.startPlanning(text) else vm.startAgent(text)
+                // 漫游没有终点，不经过"先出计划"：计划天然带完成判据，会把漫游拉回一次性任务
+                if (roamRequested) {
+                    vm.startRoam(text)
+                } else if (planBeforeAct) {
+                    vm.startPlanning(text)
+                } else {
+                    vm.startAgent(text)
+                }
             }
 
+            // 漫游中发送 = 立刻追加指令，下步生效，不排队等本回合结束
+            ComposerMode.ROAM_FOLLOW_UP -> vm.submitRoamInstruction(text)
             ComposerMode.QUEUE_FOLLOW_UP -> vm.startAgent(text)
             ComposerMode.ANSWER_CLARIFY ->
                 vm.answerClarification(ClarificationOption(id = "manual", label = text))
@@ -608,6 +624,15 @@ fun AgentScreen(
                             plan = (planPhase as? PlanPhase.AwaitingApproval)?.plan,
                             onApprovePlan = { vm.approvePlan() },
                             onCancelPlan = { vm.cancelPlanning() },
+                            roaming = roaming,
+                            onToggleRoam = { enabled ->
+                                roamRequested = enabled
+                                if (!enabled && agent.roaming) vm.stopRoam()
+                            },
+                            visionDecisionEnabled = settings.enableOnDeviceVisionDecision,
+                            onToggleVisionDecision = { enabled ->
+                                vm.saveSettings(settings.copy(enableOnDeviceVisionDecision = enabled))
+                            },
                             onSend = { raw ->
                                 // 文本由 composer 回传（语音松手即发时宿主 draft 还是旧值）
                                 val text = raw.trim()
@@ -633,7 +658,11 @@ fun AgentScreen(
                             // 停止是运行中唯一的操作出口，统一走这里：
                             // 规划期取消规划、执行期停止任务，两个阶段不会各自漂一条回调
                             onStop = {
-                                if (planPhase is PlanPhase.Planning) vm.cancelPlanning() else vm.stopAgent()
+                                when {
+                                    agent.roaming -> vm.stopRoam()
+                                    planPhase is PlanPhase.Planning -> vm.cancelPlanning()
+                                    else -> vm.stopAgent()
+                                }
                             },
                             onDismissUser = { vm.dismissUser() },
                             focusRequester = focusRequester,

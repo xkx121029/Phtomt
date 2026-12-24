@@ -106,6 +106,41 @@ class LoopGuardTest {
         assertFalse(g.shouldForceCloudReview())
     }
 
+    @Test
+    fun 页面推进时端侧决策续期不触发强制云端() {
+        val g = guard(FakeClock())
+        // 连续关掉多个不同弹窗：页面每一步都在变（推进中），不应被次数上限推给云端
+        repeat(LoopGuard.LOCAL_DECISION_REVIEW_STREAK * 3) {
+            assertFalse(g.onLocalDecision(true, pageProgressed = true))
+            assertEquals(0, g.localDecisionStreakValue)
+            assertFalse(g.shouldForceCloudReview())
+        }
+    }
+
+    @Test
+    fun 页面无推进的端侧决策累计到阈值触发强制云端() {
+        val g = guard(FakeClock())
+        repeat(LoopGuard.LOCAL_DECISION_REVIEW_STREAK) {
+            assertFalse(g.shouldForceCloudReview())
+            g.onLocalDecision(true, pageProgressed = false)
+        }
+        assertTrue(g.shouldForceCloudReview())
+    }
+
+    @Test
+    fun 推进与无推进混合时只累计无推进次数() {
+        val g = guard(FakeClock())
+        repeat(3) { g.onLocalDecision(true, pageProgressed = false) }
+        assertEquals(3, g.localDecisionStreakValue)
+        // 一次页面推进 → 续期清零
+        g.onLocalDecision(true, pageProgressed = true)
+        assertEquals(0, g.localDecisionStreakValue)
+        repeat(LoopGuard.LOCAL_DECISION_REVIEW_STREAK - 1) { g.onLocalDecision(true, pageProgressed = false) }
+        assertFalse(g.shouldForceCloudReview())
+        g.onLocalDecision(true, pageProgressed = false)
+        assertTrue(g.shouldForceCloudReview())
+    }
+
     // ---- 同签名动作熔断 ----
 
     @Test

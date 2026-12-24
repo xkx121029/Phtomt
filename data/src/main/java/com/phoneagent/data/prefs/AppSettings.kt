@@ -278,15 +278,21 @@ class AppSettings(private val context: Context) {
          * 底部 Tab 顺序（Tab id 分号分隔，见 [com.phoneagent.ui.MainTabs]，Superagent 融合 Phase 5）。
          * 与 chainOrder 同构：存分号串避免 List 直落库；脏 id 由 UI 层合成可见列表时兜底滤掉。
          */
-        val tabOrder: List<String> = listOf("home", "chat", "agent", "memory", "settings"),
+        val tabOrder: List<String> = listOf("home", "chat", "agent", "roam", "memory", "settings"),
         /** 底部 Tab 可见性（可见 Tab 的 id 列表；home 与 settings 不可隐藏，UI 层保证） */
-        val tabVisible: List<String> = listOf("home", "chat", "agent", "memory", "settings"),
+        val tabVisible: List<String> = listOf("home", "chat", "agent", "roam", "memory", "settings"),
         /**
          * 工作台形态：unified = 操控与对话合为一个 Agent 页（对话 Tab 收起，
          * 由云端判定用户意图后选择作答或操控，编码仍在 Coding 页）；split = 三个独立页面并列。
          * 合并形态下三种能力仍全部可达，只是入口收成两个。
          */
         val agentSurface: String = AgentSurface.UNIFIED,
+        /**
+         * 端侧 3B 视觉决策（Qwen2.5-VL-3B 看图 + 任务 + GBNF 输出带 target 的意图）。
+         * 默认关闭：须先在真机离线评测集上达标（见 OnDeviceVisionDecider.evaluate 门槛）再开启；
+         * 开启后仅在本地规则未命中、且截图可用时作为云端决策前的补充，失败静默回退云端。
+         */
+        val enableOnDeviceVisionDecision: Boolean = false,
     ) {
         // ==================== 模型配置派生视图 ====================
         // 下面这些字段不再单独落盘，全部从 [modelConfig] 派生。
@@ -425,6 +431,7 @@ class AppSettings(private val context: Context) {
         val VISION_MODE = stringPreferencesKey("vision_mode")
         val EXTERNAL_VISION = booleanPreferencesKey("external_vision_enabled")
         val SMART_ROUTE = booleanPreferencesKey("smart_vision_route")
+        val ON_DEVICE_VISION_DECISION = booleanPreferencesKey("on_device_vision_decision")
         val REASON_BASE_URL = stringPreferencesKey("reason_base_url")
         val REASON_MODEL = stringPreferencesKey("reason_model")
         val REASON_API_KEY = stringPreferencesKey("reason_api_key")
@@ -600,6 +607,7 @@ class AppSettings(private val context: Context) {
             visionMode = prefs[Keys.VISION_MODE] ?: "AUTO",
             enableExternalVision = prefs[Keys.EXTERNAL_VISION] ?: true,
             smartVisionRoute = prefs[Keys.SMART_ROUTE] ?: true,
+            enableOnDeviceVisionDecision = prefs[Keys.ON_DEVICE_VISION_DECISION] ?: false,
             enableChain = prefs[Keys.ENABLE_CHAIN] ?: false,
             mainThinking = prefs[Keys.MAIN_THINKING] ?: false,
             chainOrder = (prefs[Keys.CHAIN_ORDER] ?: "main;vision;reason")
@@ -788,6 +796,7 @@ class AppSettings(private val context: Context) {
             prefs[Keys.VISION_MODE] = settings.visionMode
             prefs[Keys.EXTERNAL_VISION] = settings.enableExternalVision
             prefs[Keys.SMART_ROUTE] = settings.smartVisionRoute
+            prefs[Keys.ON_DEVICE_VISION_DECISION] = settings.enableOnDeviceVisionDecision
             prefs[Keys.ENABLE_CHAIN] = settings.enableChain
             prefs[Keys.MAIN_THINKING] = settings.mainThinking
             prefs[Keys.CHAIN_ORDER] = settings.chainOrder.joinToString(";")

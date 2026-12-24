@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +60,9 @@ import com.phoneagent.ui.voice.CloudAsrConfig
 import com.phoneagent.ui.voice.CloudAsrEngine
 import com.phoneagent.ui.voice.SpeechRecognizerEngine
 import com.phoneagent.ui.voice.VoiceFinishMode
+import com.phoneagent.ui.voice.VoicePrefetch
 import com.phoneagent.ui.voice.VoiceRecordGestureBox
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -77,7 +82,11 @@ import com.phoneagent.ui.theme.appBorder
  * - AwaitingApproval 不锁定输入框（没有输入框），而是整块换成计划面板：
  *   步骤清单与「批准并开始 / 取消」都落在输入栏里，任务流里不再另出一张卡片。
  */
-internal enum class ComposerMode { NEW_TASK, QUEUE_FOLLOW_UP, GUIDE_AGENT, ANSWER_CLARIFY, LOCKED, PLAN_APPROVAL }
+internal enum class ComposerMode {
+    NEW_TASK, QUEUE_FOLLOW_UP, GUIDE_AGENT, ANSWER_CLARIFY, LOCKED, PLAN_APPROVAL,
+    /** 漫游运行中：发送 = 立刻追加指令（不排队），停止 = 结束漫游 */
+    ROAM_FOLLOW_UP,
+}
 
 /** 细行开关已退役：两枚同级选项改用同高度的文字胶囊（见 [ComposerOptionChip]），
  *  一个"开关 + 标签"的行高比输入框矮太多，读起来像设置项而不像输入区的一部分。*/
@@ -294,6 +303,7 @@ private const val ManualOptionId = "manual"
  * 固定底部输入区：输入框与动作按钮同处一个容器，圆角与内边距随聚焦形变，
  * 按钮随 [mode] 切换。不使用系统弹窗，队列入口为内嵌细条。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AgentComposer(
     vm: MainViewModel,
@@ -327,6 +337,12 @@ internal fun AgentComposer(
     onCancelPlan: () -> Unit = {},
     /** 模型 / 执行与授权两枚转盘：放在面板内部第一行，与 Coding 页节奏一致；横屏矮屏传 null */
     dialRow: (@Composable () -> Unit)? = null,
+    /** 漫游开关：空闲时作为第三枚胶囊出现；开启后输入栏转为「随时补充指令」 */
+    roaming: Boolean = false,
+    onToggleRoam: (Boolean) -> Unit = {},
+    /** 端侧 3B 视觉决策：与「审核 AI」同级，默认关闭；实验性，须真机评测达标后开启 */
+    visionDecisionEnabled: Boolean = false,
+    onToggleVisionDecision: (Boolean) -> Unit = {},
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -356,6 +372,18 @@ internal fun AgentComposer(
             (voiceEngine as? CloudAsrEngine)?.destroy()
         }
     }
+    // R5 早启动：语音 partial 出现「触发词 + 目标」高置信前缀即预取观察帧并预热端侧模型，
+    // 用户说完后只剩确认意图与执行。只在可发送任务的输入态启用，锁定/澄清/批准时不预取
+    val voicePrefetchEnabled = mode == ComposerMode.NEW_TASK ||
+        mode == ComposerMode.QUEUE_FOLLOW_UP ||
+        mode == ComposerMode.ROAM_FOLLOW_UP ||
+        mode == ComposerMode.GUIDE_AGENT
+    LaunchedEffect(voiceEngine, voicePrefetchEnabled) {
+        if (!voicePrefetchEnabled) return@LaunchedEffect
+        voiceEngine.partialText.collect { partial ->
+            VoicePrefetch.onPartial(context, partial)
+        }
+    }
     val scope = rememberCoroutineScope()
     var micPermission by remember {
         mutableStateOf(
@@ -376,6 +404,7 @@ internal fun AgentComposer(
         ComposerMode.PLAN_APPROVAL -> "请先批准或取消计划"
         ComposerMode.ANSWER_CLARIFY -> "或者自己说一个答案"
         ComposerMode.QUEUE_FOLLOW_UP -> "追加下一条，当前任务结束后执行"
+        ComposerMode.ROAM_FOLLOW_UP -> "随时补充指令或提问，AI 会持续运行"
         ComposerMode.GUIDE_AGENT -> "直接告诉我该怎么做"
         ComposerMode.NEW_TASK -> "想让 AI 做什么？"
     }
@@ -474,6 +503,22 @@ internal fun AgentComposer(
             // 一律让位到下方的胶囊行，不再跟打字抢输入框的宽度
             actions = {
             when (mode) {
+                // 漫游中：停止键语义变成「结束漫游」（宿主接 stopRoam），发送不再排队而是下步生效
+                ComposerMode.ROAM_FOLLOW_UP -> {
+                    ComposerActionButton(
+                        icon = AppIcons.Stop,
+                        description = "结束漫游",
+                        danger = true,
+                        onClick = onStop,
+                    )
+                    ComposerActionButton(
+                        icon = AppIcons.Send,
+                        description = "发送指令",
+                        enabled = draft.isNotBlank(),
+                        onClick = { onSend(draft) },
+                    )
+                }
+
                 // 运行中：停止与「追加下一条」并排。停止是红色实心圆、排队是品牌实心圆，
                 // 两枚同尺寸，位置固定，不随文字长度跳动
                 ComposerMode.QUEUE_FOLLOW_UP -> {
@@ -529,9 +574,9 @@ internal fun AgentComposer(
             // 「审核 AI / 先出计划」各自带勾选态，读的是"开着没有"，而不是"开关朝哪边"
             below = {
             when (mode) {
-                ComposerMode.NEW_TASK -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                ComposerMode.NEW_TASK -> FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.Xs),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     ComposerOptionChip(
@@ -544,7 +589,24 @@ internal fun AgentComposer(
                         checked = planBeforeAct,
                         onToggle = onTogglePlanBeforeAct,
                     )
+                    ComposerOptionChip(
+                        label = "漫游模式",
+                        checked = roaming,
+                        onToggle = onToggleRoam,
+                    )
+                    ComposerOptionChip(
+                        label = "端侧视觉决策",
+                        checked = visionDecisionEnabled,
+                        onToggle = onToggleVisionDecision,
+                    )
                 }
+
+                // 漫游中不再显示「先出计划」这类一次性任务选项，只提示当前运行形态
+                ComposerMode.ROAM_FOLLOW_UP -> Text(
+                    text = "持续运行中 · 指令下一步生效，随时可提问",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 // 规划可能迟迟不归：出口摆在输入框下方，用户不必干等（与状态条上的取消同一动作）
                 ComposerMode.LOCKED -> ComposerExitChip(

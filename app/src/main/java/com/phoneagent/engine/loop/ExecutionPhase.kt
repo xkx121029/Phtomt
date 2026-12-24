@@ -55,6 +55,10 @@ internal class ExecutionUiHooks(
     val showDone: (String, TaskStatus, String) -> Unit,
     val setAgentRunning: (Boolean) -> Unit,
     val addConversation: (String, String) -> Unit,
+    /** 漫游模式：finish / give_up 不是会话终点，而是一段产出 */
+    val roaming: () -> Boolean = { false },
+    /** 漫游回合汇报：由引擎记数、写会话并推进下一段，禁止在这里停止主循环 */
+    val onRoamTurn: suspend (summary: String, blocked: Boolean) -> Unit = { _, _ -> },
 )
 
 /** 执行阶段的留档出口：步骤记录 / 历史 / 截图 / 进度 / 检查点 / 异常记忆 */
@@ -90,6 +94,16 @@ internal class ExecutionDeviceHooks(
         com.phoneagent.data.prefs.AppSettings.Settings,
     ) -> IntentTranslator.TranslationResult,
     val execute: suspend (AgentAction, ScreenSnapshot) -> VerifyResult,
+    /**
+     * 动作后界面稳定等待；返回界面是否已稳定（false = 观察总线超时仍不静默，unstable）。
+     *
+     * 默认退回既有固定等待（[VerifyRules.stepSettleMs]）并返回 true；引擎注入观察总线后
+     * 替换为自适应静默窗口（R2），签名保持"动作类型 → 是否稳定"。
+     */
+    val settle: suspend (String) -> Boolean = { type ->
+        kotlinx.coroutines.delay(VerifyRules.stepSettleMs(type))
+        true
+    },
     val reobserve: suspend () -> ScreenSnapshot,
     val ensureShellApproval: suspend (AgentAction) -> Boolean,
     val awaitActionConfirmation: suspend (AgentAction) -> Boolean,
@@ -111,6 +125,8 @@ internal class ExecutionDeviceHooks(
     val recordEffect: (AgentAction, Int, String?) -> Unit,
     /** 协助文案里的无障碍断线提示（原 `AgentAccessibilityService.instance == null` 判定） */
     val a11yDisconnectedNote: () -> String,
+    /** 观察总线当前最新序号（-1 = 总线未启用），随动作后快照一起记下用于过期判定 */
+    val observationSeq: () -> Long = { -1L },
 )
 
 /** 执行阶段的收尾出口：任务记忆终态 / 模板 / 检查点 / 提炼 / 引擎停止 */
@@ -219,12 +235,14 @@ internal class ExecutionPhase(
         //    转译异常（定位/坐标换算内部出错）按转译失败处理：交给既有失败链路回注 AI 纠正，而不是崩掉任务。
         //    视觉坐标"消费一次"：上一步 see/视觉定位产出的坐标只供本次转译使用，取走即清空。
         val carry = device.takeVisualCoordinate()
+        val translateT0 = System.nanoTime()
         var translation = tryOrNull("意图转译失败") {
             device.translate(intent, snapshot, carry)
         } ?: IntentTranslator.TranslationResult.Failed("意图转译异常，请重试")
         translation = tryOrNull("参数补全失败") {
             device.fillMissingParam(translation, intent, snapshot, session.settingsVal)
         } ?: translation
+        session.timing.translateMs += (System.nanoTime() - translateT0) / 1_000_000
 
         var action: AgentAction = AgentAction(type = "")
         var verify = VerifyResult(false, "", "", "")
@@ -382,6 +400,19 @@ internal class ExecutionPhase(
                 }
                 if (act.type == ActionType.TASK_DONE) {
                     val doneSummary = act.summary ?: "任务完成"
+                    // 漫游模式：完成 / 放弃只是「一段产出」，不是会话终点。
+                    // 不写任务记忆终态、不弹完成卡、不停止引擎——否则主循环一返回就退化成一次性任务。
+                    // 这一支放在所有完成前置拦截之后：该核实的证据仍要核实，只是核实通过后改成续跑。
+                    if (ui.roaming()) {
+                        val blocked = intent.intent == IntentType.GIVE_UP
+                        ui.log(
+                            if (blocked) AgentLog.Level.WARN else AgentLog.Level.INFO,
+                            "漫游回合${if (blocked) "受阻" else "产出"}：$doneSummary",
+                        )
+                        record.recordStep(step, act, VerifyRules.STATUS_VERIFIED, "", "", verify.reason)
+                        ui.onRoamTurn(doneSummary, blocked)
+                        return StepOutcome.Continue
+                    }
                     // FINISH 与 GIVE_UP 都落到 TASK_DONE 动作（见转译层）：放弃绝不能按成功口径收尾
                     if (intent.intent == IntentType.GIVE_UP) {
                         ui.log(AgentLog.Level.WARN, "任务已放弃：$doneSummary")
@@ -575,7 +606,7 @@ internal class ExecutionPhase(
                 }
                 // 真的动手了：把连续说话计数清掉
                 counters.setSayStreak(0)
-                verify = device.execute(act, snapshot)
+                verify = executeTimed(session, act, snapshot)
                 // 结构性错误由执行层在构造结果时显式标注（[VerifyResult.structural]），
                 // 不再从 reason 文案里匹配关键词：改一句提示语不该改变是否重试
                 verified = verify.success
@@ -590,7 +621,7 @@ internal class ExecutionPhase(
                     times++
                     ui.log(AgentLog.Level.WARN, "动作未生效（第 $times 次重试）：${act.type}")
                     repeat(3) { kotlinx.coroutines.delay(300) }
-                    val v2 = device.execute(act, device.reobserve())
+                    val v2 = executeTimed(session, act, device.reobserve())
                     verify = v2
                     verified = v2.success
                 }
@@ -676,7 +707,7 @@ internal class ExecutionPhase(
         // 连续 4 次注入纠偏提示逼 AI 换方案；同签名出现 6 次则说明提示无效，升级为协助请求。
         if (verified && action.type != ActionType.WAIT && action.type != ActionType.SAY &&
             action.type != ActionType.REMEMBER && action.type != ActionType.DEVICE_QUERY &&
-            action.type != ActionType.TASK_DONE
+            action.type != ActionType.ANNOTATE && action.type != ActionType.TASK_DONE
         ) {
             val sig = ExecutionFeedback.actionSignature(action)
             when (loopGuard.onVerifiedAction(sig)) {
@@ -774,23 +805,52 @@ internal class ExecutionPhase(
             LoopGuard.PageStuckEscalation.STOP -> {
                 val streak = loopGuard.pageStuckStreakValue
                 val stuckReason = "同一页面连续 $streak 步无推进，已判定此路径不通（当前动作：${action.type}）"
-                ui.log(AgentLog.Level.ERROR, stuckReason)
-                TaskNoticeCenter.publishDegradation(
-                    DegradationTrigger.PAGE_STUCK,
-                    detail = stuckReason,
-                    method = "停止任务",
-                    source = "execution",
-                )
-                record.recordStep(
-                    step, action, VerifyRules.STATUS_FAILED, verify.beforeFingerprint, verify.afterFingerprint,
-                    "$stuckReason：${verify.reason}",
-                )
-                finish.finishTaskMemory(TaskMemoryEntry.STATUS_FAILED, stuckReason)
-                finish.stopEngine()
-                return StepOutcome.Return
+                if (ui.roaming()) {
+                    // 漫游没有「失败后停止」这个出口：卡死只意味着这条路不通，换一条继续跑。
+                    // 清掉卡页计数，否则换路线后的第一步仍带着旧 streak，立刻又被熔断。
+                    ui.log(AgentLog.Level.ERROR, "漫游：$stuckReason，换路线继续")
+                    TaskNoticeCenter.publishDegradation(
+                        DegradationTrigger.PAGE_STUCK,
+                        detail = stuckReason,
+                        method = "漫游换路线继续",
+                        source = "execution",
+                    )
+                    messages.add(
+                        ChatMessageDto(
+                            role = "user",
+                            content = listOf(
+                                ContentPart(
+                                    type = "text",
+                                    text = "⚠️ 同一页面连续 $streak 步没有变化，这条路不通。" +
+                                        "换一条完全不同的路线继续漫游（返回上一级 / 换应用 / 用 say 汇报后做别的事）。" +
+                                        "不要输出 finish 结束会话。",
+                                ),
+                            ),
+                        ),
+                    )
+                    loopGuard.onProgress()
+                } else {
+                    ui.log(AgentLog.Level.ERROR, stuckReason)
+                    TaskNoticeCenter.publishDegradation(
+                        DegradationTrigger.PAGE_STUCK,
+                        detail = stuckReason,
+                        method = "停止任务",
+                        source = "execution",
+                    )
+                    record.recordStep(
+                        step, action, VerifyRules.STATUS_FAILED, verify.beforeFingerprint, verify.afterFingerprint,
+                        "$stuckReason：${verify.reason}",
+                    )
+                    finish.finishTaskMemory(TaskMemoryEntry.STATUS_FAILED, stuckReason)
+                    finish.stopEngine()
+                    return StepOutcome.Return
+                }
             }
             LoopGuard.PageStuckEscalation.NONE -> Unit
         }
+        // 漫游里 say 是「汇报一段 + 随时提问」的主要手段，不能像一次性任务那样累积成
+        // "连续说话不干活"：任何真实动作之后都清零，让下一段汇报不受上一段影响。
+        if (ui.roaming() && action.type != ActionType.SAY) counters.setSayStreak(0)
         // 异常经验命中后回写使用效果（成功/失败计数），供后续按命中率判断是否还值得复用
         record.recordAnomalyUse(verified)
         // 步骤验证生效 → 记入长线工作记忆，供后续压缩历史后仍能感知进度
@@ -904,7 +964,7 @@ internal class ExecutionPhase(
                                 // 自写命令的首次确认在这里同样不能绕：引导路径若把它跳过，
                                 // 等于「第一次自写命令」可以不被确认就执行
                             } else if (device.ensureShellApproval(guidedAction)) {
-                                verify = device.execute(guidedAction, device.reobserve())
+                                verify = executeTimed(session, guidedAction, device.reobserve())
                                 verified = verify.success
                                 if (verified) {
                                     // 引导恢复成功同样要对齐常规路径的记账：清失败计数、记进度、存检查点
@@ -1039,7 +1099,17 @@ internal class ExecutionPhase(
         }
         // 界面稳定等待按动作类型取（见 VerifyRules.stepSettleMs）：
         // 说话/记忆/设备查询不会改页面，不必陪着空等 400ms
-        kotlinx.coroutines.delay(VerifyRules.stepSettleMs(action.type))
+        // R2：等待入口收口到 device.settle——默认仍是固定等待，注入观察总线后可改为
+        // 静默窗口（事件流无变化即视为稳定），此处同时记 settle 耗时。
+        val settleT0 = System.nanoTime()
+        val stable = device.settle(action.type)
+        session.timing.settleMs = (System.nanoTime() - settleT0) / 1_000_000
+        session.timing.settleUnstable = !stable
+        if (!stable) {
+            // R2：观察总线等待超时仍不静默（unstable=true）。不额外计步，按现有失败口径
+            // 回注给下一步决策：后续动作后快照与验证读到的是仍在变化中的页面，由既有规则判定。
+            ui.log(AgentLog.Level.WARN, "动作后界面持续变化，观察总线等待超时（unstable），按当前状态继续")
+        }
         // 动作即观察：稳定之后顺手读一次元素树，把前后差异回注给下一步。
         // 差异并进同一条 assistant 动作结果里，避免历史里出现连续两条 assistant 消息。
         val after = captureAfterObservation(session, snapshot, action, verified)
@@ -1054,6 +1124,8 @@ internal class ExecutionPhase(
                             if (after?.diffText?.isNotBlank() == true) {
                                 append("\n动作后页面变化：").append(after.diffText)
                             }
+                            // unstable 与动作结果同条回注，不额外占一轮/一步
+                            if (!stable) append(VerifyRules.unstableHint())
                         },
                     ),
                 ),
@@ -1093,6 +1165,7 @@ internal class ExecutionPhase(
             after = afterSnapshot,
             actionType = action.type,
             step = session.step,
+            busSeq = device.observationSeq(),
         )
         session.afterObservation = after
         afterStats.onCaptured()
@@ -1101,6 +1174,14 @@ internal class ExecutionPhase(
             "动作后快照：元素 ${after.snapshot.elements.size} 个，差异已回注｜${afterStats.summaryText()}",
         )
         return after
+    }
+
+    /** 动作执行计时包装：单步所有重试路径的 execute 耗时累加到 timing.executeMs（P0） */
+    private suspend fun executeTimed(session: StepSession, act: AgentAction, snapshot: ScreenSnapshot): VerifyResult {
+        val t0 = System.nanoTime()
+        val r = device.execute(act, snapshot)
+        session.timing.executeMs += (System.nanoTime() - t0) / 1_000_000
+        return r
     }
 
     /**

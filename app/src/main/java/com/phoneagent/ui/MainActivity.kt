@@ -117,6 +117,7 @@ import com.phoneagent.ui.components.rememberHapticPress
 import com.phoneagent.ui.debug.DebugScreen
 import com.phoneagent.ui.home.HomeScreen
 import com.phoneagent.ui.memory.MemoryGraphScreen
+import com.phoneagent.ui.roam.RoamScreen
 import com.phoneagent.ui.onboarding.OnboardingFlow
 import com.phoneagent.ui.settings.SettingsPage
 import com.phoneagent.ui.settings.SettingsScreen
@@ -336,7 +337,11 @@ private fun ActivityContent(
     val visibleTabs = remember(settings.tabOrder, settings.tabVisible, settings.agentSurface) {
         MainTabs.visibleTabs(settings.tabOrder, settings.tabVisible, settings.agentSurface)
     }
-    val tabs = visibleTabs.map { TabItem(it.title, it.icon) }
+    // 导航条窄屏均分到 6 项时「漫游模式」四个字会被压成省略号；
+    // 这里只用短标签，设置页与页面标题仍保留完整名称。
+    val tabs = visibleTabs.map {
+        TabItem(if (it.id == MainTabs.ROAM) "漫游" else it.title, it.icon)
+    }
     // 启动默认页：按可见列表找 id；被隐藏 / 脏值一律回落首个可见 Tab（主页）。
     // 不作为一次性赋值，而是「selected 未定」时的派生落点——settings 流晚到一帧也不会锁错页。
     val landingIndex = visibleTabs.indexOfFirst { it.id == settings.defaultTab }.takeIf { it >= 0 } ?: 0
@@ -822,6 +827,7 @@ private fun ActivityContent(
                                                         },
                                                     )
                                                     MainTabs.CHAT -> ChatScreen(vm, contentMod)
+                                                    MainTabs.ROAM -> RoamScreen(vm, contentMod)
                                                     MainTabs.MEMORY -> MemoryGraphScreen(vm, contentMod)
                                                     else -> {}
                                                 }

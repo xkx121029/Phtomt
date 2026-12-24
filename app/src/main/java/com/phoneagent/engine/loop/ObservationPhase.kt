@@ -3,16 +3,19 @@
 package com.phoneagent.engine.loop
 
 import com.phoneagent.core.security.SensitivePageDetector
+import com.phoneagent.data.prefs.AppSettings
 import com.phoneagent.data.store.PageMemoryEntry
 import com.phoneagent.domain.model.AgentLog
 import com.phoneagent.domain.model.ScreenSnapshot
 import com.phoneagent.engine.perception.AnnotatedPage
-import com.phoneagent.engine.perception.PageAnnotator
 import com.phoneagent.engine.runtime.LoopGuard
 import com.phoneagent.engine.runtime.StepObserver
 import com.phoneagent.engine.runtime.EngineLimits.MAX_SENSITIVE_TAKEOVERS
 import com.phoneagent.feature.adskip.AdContentFilter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlin.coroutines.coroutineContext
 
 /**
  * 观察阶段需要但不应耦合 Android 界面的出口（阶段 B2）。
@@ -64,6 +67,13 @@ internal class ObservationPhase(
     private val hooks: ObservationHooks,
     /** 「动作即观察」统计：与执行阶段共用同一份实例（同一任务的两端指标要能对上） */
     private val afterStats: AfterObservationStats = AfterObservationStats(),
+    /** 观察总线当前最新序号（-1 = 总线未启用）；用于判定动作后快照是否已被后续事件推翻 */
+    private val observationSeq: () -> Long = { -1L },
+    /**
+     * 是否值得在完整观察前并发预取截图（读屏与截图并行）。
+     * 默认关闭；由引擎按「图真的会被消费」的设置口径接线，测试与无图场景保持原行为。
+     */
+    private val shouldPrefetchShot: (AppSettings.Settings) -> Boolean = { false },
 ) : StepPhase {
 
     // 结构完整、拆分风险高，强行拆分会牵动较多调用方，此处按规则豁免
@@ -76,11 +86,24 @@ internal class ObservationPhase(
         val pending = session.pendingAfterObservation
         session.pendingAfterObservation = null
         val reject = if (pending != null) {
-            AfterObservationPolicy.isReusable(pending, session.settingsVal)
+            // R1 事件流衔接：动作后快照抓取之后总线又推了新事件 → 页面已再次变化，
+            // 快照不再代表当前页面，直接走完整观察（未命中时仍走既有复用判定）
+            if (AfterObservationPolicy.changedSince(pending, observationSeq())) {
+                AfterRejectReason.CHANGED
+            } else {
+                AfterObservationPolicy.isReusable(pending, session.settingsVal)
+            }
         } else {
             null
         }
         val reuse = pending != null && reject == null
+        // 并行化：完整观察时读屏与截图互不依赖，先并发启动截图预取，读屏结束后直接取用。
+        // 复用路径不需要截图；预取失败/不需要时由 StepObserver 按 shotNeeded 决定是否采用。
+        val shotPrefetch = if (!reuse && shouldPrefetchShot(session.settingsVal)) {
+            CoroutineScope(coroutineContext).async { observer.captureNow() }
+        } else {
+            null
+        }
 
         // 读屏：复用快照时这一步直接省掉；完整观察的读屏耗时单独记账，供最终对比
         var snapshot = if (reuse) {
@@ -95,7 +118,9 @@ internal class ObservationPhase(
             }
             val t0 = System.nanoTime()
             readScreen().also {
-                afterStats.onFullRead((System.nanoTime() - t0) / 1_000_000)
+                val readMs = (System.nanoTime() - t0) / 1_000_000
+                session.timing.captureMs = readMs
+                afterStats.onFullRead(readMs)
             }
         }
 
@@ -115,6 +140,7 @@ internal class ObservationPhase(
             hooks.setMessage(dropReason)
             val hint = hooks.awaitUserHint()
             if (hint.isBlank()) {
+                shotPrefetch?.cancel()
                 return StepOutcome.Fatal("无障碍服务中断，用户离开", taskMemoryNote = "无障碍服务已断开")
             }
             // 用户已处理：重新观测在线状态，避免一次瞬时未重连就再次误触暂停
@@ -138,6 +164,7 @@ internal class ObservationPhase(
                     hooks.pushFloating("检测到广告，自动关闭", "ACTING")
                     clickPoint(adFilter.target.centerX, adFilter.target.centerY)
                     delay(700)
+                    shotPrefetch?.cancel()
                     return StepOutcome.Continue
                 }
             } else {
@@ -153,13 +180,13 @@ internal class ObservationPhase(
             // 复用路径：只做标注与 semanticId 回填（本地 CPU，无读屏、无截图）。
             // 复用快照本来就没有截图，因此把 screenshot 显式置空，避免上一帧位图串到本轮决策。
             val t0 = System.nanoTime()
-            val page = PageAnnotator.annotate(snapshot)
+            val (page, semantic) = observer.annotateReused(snapshot)
             session.annotated = page
-            session.semanticSnapshot = snapshot.copy(
-                elements = snapshot.elements.map { it.copy(semanticId = page.semanticIds[it.index]) },
-            )
+            session.semanticSnapshot = semantic
             session.screenshot = null
-            afterStats.onReuseAnnotate((System.nanoTime() - t0) / 1_000_000)
+            val annotateMs = (System.nanoTime() - t0) / 1_000_000
+            session.timing.preprocessMs = annotateMs
+            afterStats.onReuseAnnotate(annotateMs)
             afterStats.onReused()
             hooks.log(
                 AgentLog.Level.INFO,
@@ -169,8 +196,12 @@ internal class ObservationPhase(
             annotated = page
         } else {
             val t0 = System.nanoTime()
-            val observation = observer.observe(session.step, snapshot, session.settingsVal)
-            afterStats.onFullAnnotateShot((System.nanoTime() - t0) / 1_000_000)
+            val observation = observer.observe(
+                session.step, snapshot, session.settingsVal, prefetchedShot = shotPrefetch?.await(),
+            )
+            val prepMs = (System.nanoTime() - t0) / 1_000_000
+            session.timing.preprocessMs = prepMs
+            afterStats.onFullAnnotateShot(prepMs)
             session.annotated = observation.annotated
             session.semanticSnapshot = observation.semanticSnapshot
             session.screenshot = observation.screenshot
@@ -184,6 +215,7 @@ internal class ObservationPhase(
                 // 连续多轮仍是敏感页：要么用户已无意继续，要么页面判定过于敏感。
                 // 明确失败收尾，而不是无限循环弹接管（用户每次都得手动点，体验死锁）
                 hooks.log(AgentLog.Level.WARN, "敏感页接管连续 $streak 次，结束任务")
+                shotPrefetch?.cancel()
                 return StepOutcome.Fatal("敏感页接管连续 $streak 次", taskMemoryNote = "敏感页接管超限")
             }
             hooks.log(AgentLog.Level.WARN, "检测到敏感页面，拒绝执行动作，需用户介入")
@@ -197,8 +229,10 @@ internal class ObservationPhase(
             hooks.setMessage(sensitiveReason)
             val hint = hooks.awaitUserHint()
             if (hint.isBlank()) {
+                shotPrefetch?.cancel()
                 return StepOutcome.Fatal("敏感页用户离开", taskMemoryNote = "敏感页只读保护中用户离开")
             }
+            shotPrefetch?.cancel()
             return StepOutcome.Continue
         }
 
@@ -210,6 +244,7 @@ internal class ObservationPhase(
             session.pageMemoryHint = runCatching { pageMemoryHintFor(snapshot, hit) }.getOrDefault("")
             runCatching { updatePageMarks(hit) }
         }
+        shotPrefetch?.cancel()
         return StepOutcome.Continue
     }
 }

@@ -133,6 +133,8 @@ internal fun AgentRunStatusStrip(
     val stepText = when {
         // 规划期执行还没开始：agent 的相位仍是 IDLE，直接照搬会显示"空闲"，改为明说在规划
         planning -> "AI 正在规划任务"
+        // 漫游没有总步数：「共 N 步」会误导用户以为跑完就停，改报已产出回合数
+        state.roaming -> "漫游中 · 已产出 ${state.roamTurns} 轮 · 第 ${state.stepCount} 步 · ${agentPhaseWord(state.phase)}"
         total > 0 -> "第 ${state.stepCount.coerceAtMost(total)} 步 / 共 $total 步 · ${agentPhaseWord(state.phase)}"
         else -> agentPhaseWord(state.phase)
     }

@@ -5,6 +5,7 @@ import com.phoneagent.domain.model.ScreenSnapshot
 import com.phoneagent.domain.model.UiElement
 import com.phoneagent.domain.rules.LocalDecisionEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -189,6 +190,31 @@ class LocalDecisionEngineTest {
         // 再连续 6 次本地：第 6 次达到阈值触发防死循环
         repeat(5) { engine.decide(dialog) }
         assertNull(engine.decide(dialog))
+    }
+
+    @Test
+    fun 页面持续推进时_端侧可连续决策超过六次() {
+        // 每次都是不同的弹窗（页面指纹变化）：连续计数续期，不应被 6 次上限推给云端排队
+        repeat(12) { i ->
+            val s = snapshot(
+                elem(0, text = "系统提醒$i"),
+                elem(1, text = "允许", type = "Button"),
+                elem(2, text = "取消", type = "Button"),
+            )
+            assertNotNull("第 ${i + 1} 次页面在变，应继续端侧决策", engine.decide(s))
+        }
+    }
+
+    @Test
+    fun 页面变化信号可被读取() {
+        val a = snapshot(elem(0, text = "页面A"))
+        val b = snapshot(elem(0, text = "页面B"))
+        engine.decide(a)
+        assertTrue("首次观察视为页面变化", engine.pageChangedThisStep)
+        engine.decide(a)
+        assertFalse("同一页面再观察不应标记变化", engine.pageChangedThisStep)
+        engine.decide(b)
+        assertTrue("换页应标记变化", engine.pageChangedThisStep)
     }
 
     // ---- 空元素树：先等一拍，而不是每拍都升级到完整视觉链 ----

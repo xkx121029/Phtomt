@@ -4,6 +4,8 @@ package com.phoneagent.core.ai
 
 import android.graphics.Bitmap
 import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 /**
@@ -24,12 +26,33 @@ internal class AiImageEncoder {
     private var cachedImageSrc: Bitmap? = null
     private var cachedImageB64: String? = null
 
-    /** 每步开头清一次：截图对象用完会被回收，避免跨步持有一份指向已回收位图的缓存 */
+    /**
+     * 每步开头清一次：截图对象用完会被回收，避免跨步持有一份指向已回收位图的缓存。
+     *
+     * 只清「已回收」的缓存：观察段刚预取编码好的当前截图不能被决策段开头这一下清掉，
+     * 否则预取白做、网络请求前还要再编码一遍。未回收的旧图会在下一张图编码时被单槽替换。
+     */
+    @Synchronized
     fun clearImageCache() {
-        cachedImageSrc = null
-        cachedImageB64 = null
+        if (cachedImageSrc?.isRecycled != false) {
+            cachedImageSrc = null
+            cachedImageB64 = null
+        }
     }
 
+    /**
+     * 预取编码：把 scale + JPEG + Base64 的纯 CPU 开销提前到后台线程，
+     * 与提示词拼装/记忆检索/文档检索并行；网络请求发出时 [base64Image] 直接命中缓存。
+     * 失败静默（真正发请求时还会再编码一次，不影响正确性）。
+     */
+    suspend fun prefetch(bitmap: Bitmap) {
+        withContext(Dispatchers.Default) {
+            runCatching { base64Image(bitmap) }
+        }
+    }
+
+    /** 同步编码（带单槽缓存）；与 [prefetch] 互斥，避免同一张图被并发编码两遍 */
+    @Synchronized
     internal fun base64Image(bitmap: Bitmap): String {
         // 引用相等而非 equals：只认"就是这张对象"，避免同尺寸不同内容的两张图互相串；
         // isRecycled 守卫：位图被回收后必须重新编码，不能把旧字符串再交出去

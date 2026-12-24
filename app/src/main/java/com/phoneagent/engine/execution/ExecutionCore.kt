@@ -5,6 +5,7 @@ package com.phoneagent.engine.execution
 import android.content.Intent
 import android.net.Uri
 import com.phoneagent.core.log.runCatchingLogged
+import com.phoneagent.core.overlay.ScreenAnnotation
 import com.phoneagent.data.prefs.AppSettings
 import com.phoneagent.device.a11y.ActionExecutor
 import com.phoneagent.device.a11y.AgentAccessibilityService
@@ -196,6 +197,13 @@ internal class ExecutionCore(
         // 每级失败只降级、不终止（静默直达 → shell 写库 → 无障碍确认 → 打开时钟页手动设置）。
         if (type == ActionType.SET_ALARM || type == ActionType.SET_TIMER) {
             return executeClockAction(action, type).also {
+                recordExecMs((System.nanoTime() - execT0) / 1_000_000)
+            }
+        }
+
+        // 屏幕标注：纯浮层提示，不触碰设备、不依赖无障碍/副屏通道，放在通道判定之前
+        if (type == ActionType.ANNOTATE) {
+            return executeAnnotate(action, snapshot).also {
                 recordExecMs((System.nanoTime() - execT0) / 1_000_000)
             }
         }
@@ -621,6 +629,103 @@ internal class ExecutionCore(
         } else {
             com.phoneagent.engine.execution.VerifyResult(true, "文档已生成，可在 Agent 页查看：$written", "", "")
         }
+    }
+
+    /**
+     * 屏幕标注：把目标控件 bounds 换算成 0~1 屏幕比例，交给覆盖层画圈 / 箭头 / 文字。
+     *
+     * 不点击、不拦截触摸、不依赖无障碍或副屏通道；只要求已授予悬浮窗权限。
+     * 目标定位沿用 [IntentResolver] 的唯一口径（与点击同一套 target 解析），命中后取元素 bounds；
+     * 只有坐标（hint 视觉定位 / coordinate）时在落点周围给一个默认大小的标注框。
+     */
+    // 形状/文字/定位/权限是几类不同失败，逐条早退各自给出准确中文原因
+    @Suppress("ReturnCount")
+    private fun executeAnnotate(
+        action: AgentAction,
+        snapshot: ScreenSnapshot,
+    ): VerifyResult {
+        val shape = ScreenAnnotation.normalizeShape(action.shape)
+            ?: return VerifyResult(
+                false,
+                "annotate 的 shape「${action.shape}」无法识别：只能是 circle / arrow / text",
+                "", "", structural = true,
+            )
+        val text = action.text?.trim().orEmpty()
+        if (shape == ScreenAnnotation.SHAPE_TEXT && text.isBlank()) {
+            return VerifyResult(
+                false, "文字标注缺少 text：请在 text 里填写要显示在目标控件旁的标注文字",
+                "", "", structural = true,
+            )
+        }
+        val resolved = intentResolver.resolveAction(action, snapshot)
+        val element = resolved.element
+        val screenW = (if (snapshot.screenWidth > 0) snapshot.screenWidth else ctx.screenWidth()).coerceAtLeast(1)
+        val screenH = (if (snapshot.screenHeight > 0) snapshot.screenHeight else ctx.screenHeight()).coerceAtLeast(1)
+        val density = appContext.resources.displayMetrics.density
+
+        // 优先用元素 bounds 紧贴目标控件；只有落点坐标时在周围画一个默认大小的框
+        val l: Float
+        val t: Float
+        val r: Float
+        val b: Float
+        if (element != null && element.right > element.left && element.bottom > element.top) {
+            l = element.left.toFloat()
+            t = element.top.toFloat()
+            r = element.right.toFloat()
+            b = element.bottom.toFloat()
+        } else {
+            val cx = resolved.x ?: action.x
+            val cy = resolved.y ?: action.y
+            if (cx == null || cy == null) {
+                val wanted = action.target?.value?.takeIf { it.isNotBlank() } ?: "（未指定目标）"
+                return VerifyResult(
+                    false,
+                    "未找到要标注的目标控件「$wanted」：请确认 target 指向当前页面可见的控件 id 或文字",
+                    "", "", notDelivered = true, structural = true,
+                )
+            }
+            val half = 28f * density
+            l = cx - half
+            t = cy - half
+            r = cx + half
+            b = cy + half
+        }
+
+        val annotation = ScreenAnnotation(
+            shape = shape,
+            left = (l / screenW).coerceIn(0f, 1f),
+            top = (t / screenH).coerceIn(0f, 1f),
+            right = (r / screenW).coerceIn(0f, 1f),
+            bottom = (b / screenH).coerceIn(0f, 1f),
+            text = text.ifBlank { null },
+            durationMs = ScreenAnnotation.normalizeDuration(action.durationMs),
+        )
+        val port = com.phoneagent.core.overlay.Overlays.impl
+            ?: return VerifyResult(
+                false, "浮层能力未安装，无法显示屏幕标注", "", "", structural = true,
+            )
+        if (!port.showAnnotation(appContext, annotation)) {
+            return VerifyResult(
+                false,
+                "未能显示屏幕标注：需要悬浮窗（显示在其他应用上层）权限，请提示用户开启后重试",
+                "", "", structural = true,
+            )
+        }
+        val targetLabel = element?.effectiveLabel()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: action.target?.value?.takeIf { it.isNotBlank() }
+            ?: "目标控件"
+        val duration = ScreenAnnotation.normalizeDuration(action.durationMs)
+        val message = when (shape) {
+            ScreenAnnotation.SHAPE_TEXT ->
+                "已在屏幕上标注文字「$text」给「$targetLabel」（${duration}ms 后自动消失）"
+            ScreenAnnotation.SHAPE_ARROW ->
+                "已在屏幕上画箭头指向「$targetLabel」" +
+                    (if (text.isNotBlank()) "并旁注「$text」" else "") + "（${duration}ms 后自动消失）"
+            else ->
+                "已在屏幕上画圈标出「$targetLabel」" +
+                    (if (text.isNotBlank()) "并旁注「$text」" else "") + "（${duration}ms 后自动消失）"
+        }
+        return VerifyResult(true, message, snapshot.packageName ?: "", "")
     }
 
     /**

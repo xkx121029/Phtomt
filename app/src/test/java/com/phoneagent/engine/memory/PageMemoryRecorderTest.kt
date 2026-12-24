@@ -33,8 +33,12 @@ class PageMemoryRecorderTest {
     private class FakeStore : PageMemoryStore {
         val pages = mutableListOf<PageMemoryEntry>()
         val edges = mutableListOf<PagePathEdge>()
+        var loadCount = 0
 
-        override suspend fun loadPageMemories(): List<PageMemoryEntry> = pages.toList()
+        override suspend fun loadPageMemories(): List<PageMemoryEntry> {
+            loadCount++
+            return pages.toList()
+        }
 
         override suspend fun loadPageEdges(): List<PagePathEdge> = edges.toList()
 
@@ -113,6 +117,17 @@ class PageMemoryRecorderTest {
         r.onPageObserved(p.snapshot, p)
         r.onPageObserved(p.snapshot, p)
         assertEquals(1, store.pages.size)
+    }
+
+    @Test
+    fun `同页反复观察只加载一次页面记忆`() = runTest {
+        val store = FakeStore()
+        val r = recorder(store)
+        val p = page(element("首页", 100, 200))
+        r.onPageObserved(p.snapshot, p)
+        r.onPageObserved(p.snapshot, p)
+        r.onPageObserved(p.snapshot, p)
+        assertEquals("页面记忆应走内存缓存，不每步读盘", 1, store.loadCount)
     }
 
     @Test

@@ -201,7 +201,7 @@ object A11yEndpoints {
 /**
  * 声明式能力注册表：**能力 → 需求**的单一事实来源。
  *
- * 覆盖 [IntentType.ALL] 的全部 65 项能力（键集由 `CapabilityRegistryTest` 断言与 `ALL` 相等）。下游派生关系：
+ * 覆盖 [IntentType.ALL] 的全部 66 项能力（键集由 `CapabilityRegistryTest` 断言与 `ALL` 相等）。下游派生关系：
  * - [com.phoneagent.engine.execution.ActionPolicy] 的三档风险集合（运行时门控）
  * - [com.phoneagent.feature.skill.SkillCatalog] 的内置技能（→ App 内技能列表、技能名解析、缺参推断）
  * - [IntentType.TO_ACTION] / [IntentType.VIA_OTHER_CHANNELS]（转译层与通道登记）
@@ -384,6 +384,22 @@ object CapabilityRegistry {
                 CapabilityParam("target", "目标", "text", description = "可选：要定位的具体目标文字，给了就返回它的坐标"),
             ),
             risk = RiskTier.LOW, channel = CapabilityChannel.VISION,
+        ),
+        CapabilitySpec(
+            intent = IntentType.ANNOTATE, name = "屏幕标注", category = "沟通",
+            summary = "在当前屏幕上用浮层标注目标控件（复用悬浮窗覆盖层，纯视觉提示，不点击、不拦截触摸）：shape=circle 在目标控件外画圈 / arrow 画箭头指向目标 / text 在目标旁写标注文字；target 填控件 id（ctl_3）或控件文字；text 填标注文字（shape=text 时必填，circle/arrow 时可作旁注）；duration_ms 控制显示时长（默认 3000，上限 30000）。适合告诉用户「点这里」或标出结果位置。",
+            params = listOf(
+                CapabilityParam("target", "目标控件", "text", required = true,
+                    description = "要标注的控件：控件 id（ctl_3）或控件文字"),
+                CapabilityParam("shape", "标注形状", "select", defaultValue = "circle",
+                    options = listOf("circle", "arrow", "text"),
+                    description = "circle=画圈 arrow=箭头指向目标 text=文字标注"),
+                CapabilityParam("text", "标注文字", "text",
+                    description = "shape=text 时必填；circle/arrow 时可作旁注文字"),
+                CapabilityParam("duration_ms", "显示时长(ms)", "number", defaultValue = "3000", min = 500.0,
+                    max = 30000.0),
+            ),
+            risk = RiskTier.LOW, channel = CapabilityChannel.LOCAL, action = ActionType.ANNOTATE,
         ),
         CapabilitySpec(
             intent = IntentType.WRITE_DOC, name = "写入文档", category = "创作",

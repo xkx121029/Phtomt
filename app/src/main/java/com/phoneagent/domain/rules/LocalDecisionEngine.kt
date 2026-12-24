@@ -15,6 +15,8 @@ import com.phoneagent.domain.rules.effectiveLabel
  * 本地动作输出与 AI 一致的"意图"格式，由转译层统一转译执行。
  * 带回环保护：连续 N 次本地决策后强制走云端，避免死循环。
  */
+// 该类按页面级规则 + R4 反射规则分片组织，方法数量多但各自独立，此处按规则豁免
+@Suppress("TooManyFunctions")
 class LocalDecisionEngine(
     /**
      * 本应用自身的包名：Agent 自己的界面（时间线卡片里的"失败/重试"等文案）绝不能被当作
@@ -47,6 +49,70 @@ class LocalDecisionEngine(
     fun reset() {
         consecutiveLocal = 0
         emptyTreeWaits = 0
+        lastSnapshotFp = null
+        pageChangedSinceLast = true
+        lastIntent = null
+        scrollStuckRetries = 0
+        bounceRetries = 0
+        lastBatchTargetKey = null
+        batchNoChangeStreak = 0
+    }
+
+    // ---- R4 规则/模板吸收的跨步状态（由 [observe] / [onIntentDecided] 维护，reset 归零） ----
+    /** 上一步观察到的页面指纹 */
+    private var lastSnapshotFp: String? = null
+    /** 本步页面相对上一步是否发生了变化 */
+    private var pageChangedSinceLast: Boolean = true
+    /** 上一步最终决定的意图（端侧或云端，由 [onIntentDecided] 写入） */
+    private var lastIntent: AgentIntent? = null
+    /** 滚动无进展后的反向重试已用次数（换页即清零） */
+    private var scrollStuckRetries = 0
+    /** 导航被回弹后的重试已用次数（换页即清零） */
+    private var bounceRetries = 0
+    /** 上一次本地连续点击的批量目标标识（用于识别"点了没变化"的死循环） */
+    private var lastBatchTargetKey: String? = null
+    /** 同一批量目标在页面未变化的情况下已连续点击的次数 */
+    private var batchNoChangeStreak = 0
+
+    /**
+     * 本步页面相对上一步是否发生了变化（页面推进信号；[decide] 内 [observe] 后更新）。
+     * 决策阶段据此给 LoopGuard 的端侧连续计数续期：页面在变说明在往前走，不该被次数上限推给云端。
+     */
+    val pageChangedThisStep: Boolean get() = pageChangedSinceLast
+
+    /**
+     * 记录一次页面观察（每步观察段结束后调用一次；[decide] 内部也会自行调用）。
+     * 只维护"页面相对上一步有没有变化"与据此清零的重试计数，不改任何既有决策逻辑。
+     */
+    fun observe(snapshot: ScreenSnapshot) {
+        val fp = fingerprint(snapshot)
+        val prev = lastSnapshotFp
+        pageChangedSinceLast = prev == null || prev != fp
+        if (pageChangedSinceLast) {
+            scrollStuckRetries = 0
+            bounceRetries = 0
+            lastBatchTargetKey = null
+            batchNoChangeStreak = 0
+        }
+        lastSnapshotFp = fp
+    }
+
+    /**
+     * 记录上一步最终下发的意图（端侧与云端都要记）：用于识别"滚动无进展"与"页面回弹"。
+     */
+    fun onIntentDecided(intent: AgentIntent) {
+        lastIntent = intent
+    }
+
+    /** 轻量页面指纹：包名 + 各元素的可读语义（不依赖 engine 层的 PageFingerprint） */
+    private fun fingerprint(snapshot: ScreenSnapshot): String = buildString {
+        append(snapshot.packageName.orEmpty())
+        snapshot.elements.forEach { e ->
+            append('|').append(e.className).append(',')
+            append(e.viewId.orEmpty()).append(',')
+            append(e.effectiveLabel().orEmpty()).append(',')
+            append(e.currentValue.orEmpty())
+        }
     }
 
     /**
@@ -60,11 +126,13 @@ class LocalDecisionEngine(
      * 观察段每步都会调 [PageTypeRules.inferPageType]，这里再算一次等于把同一份标签全量扫描两遍；
      * [pageType] 为 null 时保持原行为自行推断，因此老调用点的行为完全不变。
      */
-    // 两处前置守卫（自家页面 / 空元素树）都是早退，结构比合并成嵌套 if 更清楚
-    @Suppress("ReturnCount")
+    // 三处前置守卫（自家页面 / 空元素树 / 规则分派）都是早退，结构比合并成嵌套 if 更清楚
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
     fun decide(snapshot: ScreenSnapshot, pageType: String?): AgentIntent? {
         // 本应用自己的界面不做本地决策：时间线/横幅里的"失败、重试、无法"等文案是 UI 词汇不是页面证据
         if (selfPackage != null && snapshot.packageName == selfPackage) return null
+        // 先记观察：空树早退前也要让跨步状态（页面是否变化）保持最新
+        observe(snapshot)
         // 元素树为空时不能在空树上动手（真机 BUG 21/22 的教训），但**也不该立刻升级到视觉链**：
         // 空树最常见的原因是页面还没画完（加载 / 白屏 / 首帧），下一秒控件就出来了，
         // 而升级之后这一步要付「截图 + 云端视觉 + 端侧 3B」（视觉看门狗逐层到 25s）。
@@ -75,7 +143,7 @@ class LocalDecisionEngine(
         if (snapshot.elements.isEmpty()) return waitOrGiveUpOnEmptyTree()
         emptyTreeWaits = 0
         val type = pageType ?: PageTypeRules.inferPageType(snapshot)
-        val action: AgentIntent? = when (type) {
+        val pageAction: AgentIntent? = when (type) {
             "dialog_overlay" -> handleDialog(snapshot)
             "ad_with_countdown" -> handleAd(snapshot)
             "loading" -> AgentIntent(intent = IntentType.WAIT, waitMs = 1200, reasoning = "页面加载中")
@@ -86,11 +154,18 @@ class LocalDecisionEngine(
             } else null
             else -> null
         }
+        // R4 规则吸收：页面级规则未命中时，端侧按跨步状态处理"连续同类 tap / 页面回弹 / 滚动无进展"，
+        // 这些模式不需要云端推理；连续端侧决策仍受 maxConsecutiveLocal 上限约束（到顶强制云端复核）。
+        val action = pageAction ?: reflexAction(snapshot)
 
+        // 页面推进续期：页面相对上一步变了说明在往前走（例如关掉一个弹窗后又出现下一个），
+        // 连续计数重新开始，不因「连续次数」把可本地处理的步骤推给云端排队；
+        // 只有页面没变、还在原地打转时才累计，到顶仍交还云端复核（防死循环）。
+        if (pageChangedSinceLast) consecutiveLocal = 0
         return if (action != null) {
             consecutiveLocal++
             if (consecutiveLocal >= maxConsecutiveLocal) {
-                // 防死循环：连续多次本地决策后强制走云端
+                // 防死循环：连续多次本地决策且页面无推进，强制走云端
                 consecutiveLocal = 0
                 null
             } else action
@@ -98,6 +173,107 @@ class LocalDecisionEngine(
             consecutiveLocal = 0
             null
         }
+    }
+
+    // ---- R4 端侧反射规则（按风险从低到高排布，全部可被连续决策上限拦回云端） ----
+
+    /**
+     * 端侧反射入口：连续同类 tap（如"标为已读/全部标为已读"）、导航被回弹重试一次、
+     * 滚动无进展反向滚一次。每条规则都有单次上限与页面变化重置，避免端侧自己打转。
+     */
+    private fun reflexAction(snapshot: ScreenSnapshot): AgentIntent? =
+        batchTapIntent(snapshot)
+            ?: bounceRetryIntent()
+            ?: scrollStuckIntent()
+
+    /**
+     * 连续同类 tap：页面出现"标为已读/全部标为已读"这类可安全重复的批量操作时，端侧直接点。
+     *
+     * 安全护栏：
+     * - 只认语义明确、幂等或可安全重复的已读类词条（不做删除/支付这类不可逆操作）；
+     * - 优先点带"全部/一键"的批量按钮，没有才点第一条；
+     * - 同一目标在页面未变化的情况下最多连续点 [MAX_BATCH_NO_CHANGE_STREAK] 次，之后交还云端。
+     */
+    // 多条安全守卫逐项检查、早退交还云端，比嵌套 if 更清楚，此处按规则豁免
+    @Suppress("ReturnCount")
+    private fun batchTapIntent(snapshot: ScreenSnapshot): AgentIntent? {
+        val candidates = snapshot.elements.filter { elem ->
+            val label = elem.effectiveLabel().orEmpty()
+            label.isNotBlank() && BATCH_TAP_WORDS.any { label.contains(it, ignoreCase = true) }
+        }
+        if (candidates.isEmpty()) return null
+        val target = candidates.firstOrNull { elem ->
+            val label = elem.effectiveLabel().orEmpty()
+            label.contains("全部") || label.contains("一键")
+        } ?: candidates.first()
+        val key = buildString {
+            append(snapshot.packageName.orEmpty()).append(':').append(target.viewId.orEmpty())
+            append(':').append(target.effectiveLabel().orEmpty()).append(':').append(target.index)
+        }
+        if (key == lastBatchTargetKey) {
+            batchNoChangeStreak++
+            if (batchNoChangeStreak >= MAX_BATCH_NO_CHANGE_STREAK) return null
+        } else {
+            lastBatchTargetKey = key
+            batchNoChangeStreak = 0
+        }
+        return tapIntent(target, "端侧：连续同类点击「${target.effectiveLabel()}」")
+    }
+
+    /**
+     * 页面回弹：上一步是幂等的导航类意图（open_app / open），但本步页面指纹与上一步完全一致
+     * （打开后被弹回/未跳转）→ 端侧重发一次同样的导航意图；仍无效则交还云端换方案。
+     */
+    @Suppress("ReturnCount")
+    private fun bounceRetryIntent(): AgentIntent? {
+        val last = lastIntent ?: return null
+        if (pageChangedSinceLast) return null
+        if (bounceRetries >= MAX_BOUNCE_RETRIES) return null
+        if (last.intent != IntentType.OPEN_APP && last.intent != IntentType.OPEN) return null
+        bounceRetries++
+        return last.copy(reasoning = "端侧：导航后被回弹，原样重试一次")
+    }
+
+    /**
+     * 滚动无进展：上一步是滚动类意图（swipe / scroll_to）但页面指纹未变 → 端侧反向滚动一次
+     * 探路；反向仍无变化则交还云端（可能已到边界或页面不可滚动）。
+     */
+    @Suppress("ReturnCount")
+    private fun scrollStuckIntent(): AgentIntent? {
+        val last = lastIntent ?: return null
+        if (pageChangedSinceLast) return null
+        if (scrollStuckRetries >= MAX_SCROLL_STUCK_RETRIES) return null
+        if (last.intent != IntentType.SWIPE && last.intent != IntentType.SCROLL_TO) return null
+        scrollStuckRetries++
+        val reverse = when (last.direction?.lowercase()) {
+            "down" -> "up"
+            "up" -> "down"
+            "left" -> "right"
+            "right" -> "left"
+            else -> "up"
+        }
+        return AgentIntent(
+            intent = IntentType.SWIPE,
+            direction = reverse,
+            reasoning = "端侧：上一步滚动无进展，反向滚动一次",
+        )
+    }
+
+    private companion object {
+        /** 可安全重复的批量操作词条（只收"已读"这类幂等操作，不碰删除/支付等不可逆动作） */
+        val BATCH_TAP_WORDS = listOf(
+            "全部标为已读", "全部标记已读", "全部设为已读", "全部已读", "一键已读",
+            "标为已读", "标记已读", "标记为已读",
+        )
+
+        /** 同一批量目标在页面不变时最多连续点击次数（超过交还云端） */
+        const val MAX_BATCH_NO_CHANGE_STREAK = 2
+
+        /** 导航回弹最多由端侧重试的次数 */
+        const val MAX_BOUNCE_RETRIES = 1
+
+        /** 滚动无进展最多由端侧反向探路的次数 */
+        const val MAX_SCROLL_STUCK_RETRIES = 1
     }
 
     /**

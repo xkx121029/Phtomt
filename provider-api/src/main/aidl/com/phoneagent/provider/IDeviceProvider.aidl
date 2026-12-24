@@ -3,6 +3,7 @@ package com.phoneagent.provider;
 import com.phoneagent.provider.ActionResult;
 import com.phoneagent.provider.ShellResultParcel;
 import com.phoneagent.provider.A11ySelector;
+import com.phoneagent.provider.IObservationConsumer;
 
 /**
  * PhoneAgent 权限 Provider 的统一 AIDL 契约。
@@ -182,4 +183,21 @@ interface IDeviceProvider {
      *  "repairCount","lastRepairMessage","lastRepairAtMs"}
      */
     String watchdogStatus();
+
+    // ==================== 观察总线（R1：事件驱动观察） ====================
+
+    /**
+     * 订阅无障碍观察事件（AccessibilityEvent → 观察帧）；返回订阅 token（>0），失败返回 -1。
+     * [throttleMs] 为同一订阅的最小推送间隔（<=0 用 Provider 默认值）。
+     *
+     * 订阅回调走 [IObservationConsumer]（跨进程 oneway）；服务掉线时 Provider 会推送
+     * onSubscriptionClosed，调用方按"总线不可用"回退固定等待。
+     */
+    int subscribeObservation(IObservationConsumer consumer, int throttleMs);
+
+    /** 退订观察总线（token 无效时为空操作） */
+    void unsubscribeObservation(int token);
+
+    /** 请求一帧完整观察帧（叠加当前时间/稳定时长等元数据，不截屏，避免阻塞） */
+    void requestObservationFullFrame();
 }

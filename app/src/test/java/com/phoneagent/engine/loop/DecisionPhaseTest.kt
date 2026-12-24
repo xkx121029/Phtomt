@@ -23,6 +23,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,9 +69,13 @@ class DecisionPhaseTest {
         val normalized: SkillCompat.Normalized? = null,
         val mode: ActionMode = ActionMode.BALANCED,
         val macroIntent: AgentIntent? = null,
+        val gatewaySpy: (() -> Unit)? = null,
+        val pageProgressed: Boolean = false,
+        val visionDecide: (suspend (String, android.graphics.Bitmap?, ScreenSnapshot) -> AgentIntent?)? = null,
     ) {
         val hooks = FakeHooks()
         val counters = Counters()
+        val loopGuard = LoopGuard()
         var cloudCalls = 0
         var visionCalls = 0
         var mcpCalls = 0
@@ -81,15 +86,23 @@ class DecisionPhaseTest {
             val local = mockk<LocalDecisionEngine>(relaxed = true).also { l ->
                 // 决策阶段会把观察段已推断出的 pageType 一并传入（省掉重复推断）
                 every { l.decide(any(), any()) } returns localIntent
+                every { l.pageChangedThisStep } returns pageProgressed
             }
             val runner = mockk<SkillRunner>(relaxed = true)
             coEvery { runner.invokeMcpSkill(any(), any(), any()) } answers { mcpCalls++ }
-            val gateway = if (normalized == null) null else mockk<SkillExecutionGateway>(relaxed = true).also { g ->
-                every { g.normalize(any()) } returns normalized
+            val gateway = if (normalized == null && gatewaySpy == null) {
+                null
+            } else {
+                mockk<SkillExecutionGateway>(relaxed = true).also { g ->
+                    every { g.normalize(any()) } answers {
+                        gatewaySpy?.invoke()
+                        normalized ?: SkillCompat.Normalized.Intent(firstArg())
+                    }
+                }
             }
             DecisionPhase(
                 localDecision = local,
-                loopGuard = LoopGuard(),
+                loopGuard = loopGuard,
                 skillGateway = gateway,
                 skillRunner = runner,
                 macro = MacroRelay(
@@ -116,6 +129,7 @@ class DecisionPhaseTest {
                 setModeDenyStreak = { counters.modeDeny = it },
                 actionMode = { mode },
                 completedSteps = { 1 },
+                visionDecide = visionDecide,
             )
         }
     }
@@ -147,6 +161,53 @@ class DecisionPhaseTest {
         assertTrue("端侧决策应标记 fromLocal", s.fromLocal)
         assertEquals(0, f.cloudCalls)
         assertEquals(listOf(IntentType.TAP), f.localTraces)
+    }
+
+    @Test
+    fun `端侧决策命中时跳过技能归一化`() = runTest {
+        val tap = AgentIntent(intent = IntentType.TAP)
+        var normalizeCalls = 0
+        val f = Fixture(localIntent = tap, gatewaySpy = { normalizeCalls++ })
+        val s = session()
+        val outcome = f.phase.run(s)
+        assertEquals(StepOutcome.Continue, outcome)
+        assertTrue(s.fromLocal)
+        assertEquals("端侧意图必为标准意图，不应再查技能表", 0, normalizeCalls)
+    }
+
+    @Test
+    fun `页面推进时端侧连续决策不触发强制云端`() = runTest {
+        val tap = AgentIntent(intent = IntentType.TAP)
+        val f = Fixture(localIntent = tap, pageProgressed = true)
+        repeat(LoopGuard.LOCAL_DECISION_REVIEW_STREAK + 2) {
+            val s = session()
+            val outcome = f.phase.run(s)
+            assertEquals(StepOutcome.Continue, outcome)
+            assertTrue("页面在变，应继续走端侧", s.fromLocal)
+        }
+        assertEquals("页面推进续期后不应触发云端复核", 0, f.cloudCalls)
+    }
+
+    @Test
+    fun `页面无推进的端侧连续决策达到阈值后强制云端复核`() = runTest {
+        val tap = AgentIntent(intent = IntentType.TAP)
+        val f = Fixture(
+            localIntent = tap,
+            pageProgressed = false,
+            cloud = { AgentIntent(intent = IntentType.BACK) },
+        )
+        // 阈值内：端侧照常命中
+        repeat(LoopGuard.LOCAL_DECISION_REVIEW_STREAK) {
+            val s = session()
+            f.phase.run(s)
+            assertTrue(s.fromLocal)
+        }
+        assertEquals(0, f.cloudCalls)
+        // 第 6 步：页面一直没变 → 强制云端复核
+        val s = session()
+        f.phase.run(s)
+        assertEquals(1, f.cloudCalls)
+        assertFalse("强制复核轮应由云端决策", s.fromLocal)
     }
 
     @Test
@@ -247,5 +308,68 @@ class DecisionPhaseTest {
         assertEquals(IntentType.SCROLL_TO, s.intent?.intent)
         assertEquals(0, f.cloudCalls)
         assertTrue(f.hooks.logs.any { it.contains("注入") })
+    }
+
+    @Test
+    fun `规则与分类器未命中时视觉决策命中则跳过云端`() = runTest {
+        val tap = AgentIntent(intent = IntentType.TAP)
+        var visionCalls = 0
+        val f = Fixture(visionDecide = { _, _, _ -> visionCalls++; tap })
+        val s = session()
+        val outcome = f.phase.run(s)
+        assertEquals(StepOutcome.Continue, outcome)
+        assertEquals(tap, s.intent)
+        assertTrue(s.fromLocal)
+        assertEquals(1, visionCalls)
+        assertEquals(0, f.cloudCalls)
+        assertEquals(listOf(IntentType.TAP), f.localTraces)
+    }
+
+    @Test
+    fun `视觉决策返回 null 时回退云端`() = runTest {
+        val cloud = AgentIntent(intent = IntentType.BACK)
+        val f = Fixture(
+            visionDecide = { _, _, _ -> null },
+            cloud = { cloud },
+        )
+        val s = session()
+        val outcome = f.phase.run(s)
+        assertEquals(StepOutcome.Continue, outcome)
+        assertEquals(cloud, s.intent)
+        assertFalse(s.fromLocal)
+        assertEquals(1, f.cloudCalls)
+    }
+
+    @Test
+    fun `视觉决策异常时静默回退云端`() = runTest {
+        val cloud = AgentIntent(intent = IntentType.BACK)
+        val f = Fixture(
+            visionDecide = { _, _, _ -> throw IllegalStateException("JNI 失败") },
+            cloud = { cloud },
+        )
+        val s = session()
+        val outcome = f.phase.run(s)
+        assertEquals(StepOutcome.Continue, outcome)
+        assertEquals(cloud, s.intent)
+        assertEquals(1, f.cloudCalls)
+        assertTrue(f.hooks.logs.any { it.contains("端侧视觉决策失败") })
+    }
+
+    @Test
+    fun `强制云端复核轮跳过视觉决策`() = runTest {
+        val cloud = AgentIntent(intent = IntentType.BACK)
+        var visionCalls = 0
+        val f = Fixture(
+            visionDecide = { _, _, _ -> visionCalls++; AgentIntent(intent = IntentType.TAP) },
+            cloud = { cloud },
+        )
+        repeat(LoopGuard.LOCAL_DECISION_REVIEW_STREAK) {
+            f.phase.run(session())
+        }
+        val s = session()
+        f.phase.run(s)
+        assertEquals("强制复核轮仍应走云端", cloud, s.intent)
+        assertFalse(s.fromLocal)
+        assertEquals(LoopGuard.LOCAL_DECISION_REVIEW_STREAK, visionCalls)
     }
 }

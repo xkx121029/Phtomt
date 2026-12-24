@@ -111,6 +111,8 @@ data class AgentIntent(
     /** 页面指纹（一字不差回传） */
     @SerialName("page_fingerprint")
     val pageFingerprint: String? = null,
+    /** annotate：标注形状 circle（画圈）| arrow（箭头指向）| text（文字标注），缺省 circle */
+    val shape: String? = null,
 )
 
 /** 目标定位：AI 描述"对什么操作"，端侧负责把 [value] 变成屏幕上的控件/坐标（AI 默认不输出坐标） */
@@ -199,6 +201,7 @@ object IntentType {
     const val SAY = "say"                 // 对用户说一句话（不操作设备，直接显示在任务流；支持 Markdown）
     const val SHOW_AGENT = "show_agent"   // 把用户引导回 Agent 页看结果（不操作设备；text=要全屏展示的 Markdown，summary=标题）
     const val SEE = "see"                 // 看图追问（text=这次看图要回答什么，target 可选=要定位的目标），纯端侧视觉调用、不操作设备
+    const val ANNOTATE = "annotate"       // 屏幕标注（target=目标控件，shape=circle/arrow/text，text=标注文字，duration_ms=显示时长），浮层提示、不操作设备
     const val FETCH = "fetch"             // 获取网页/接口正文（uri），经转译层落到 Termux 命令行取数
     const val FINISH = "finish"           // 任务完成（summary）
     const val GIVE_UP = "give_up"         // 放弃（reason）
@@ -271,7 +274,7 @@ object IntentType {
      */
     val ALL: Set<String> = setOf(
         OPEN_APP, OPEN, TAP, LONG_PRESS, INPUT, SWIPE, PRESS, WAIT, SCROLL_TO, WRITE_DOC, REMEMBER, DEVICE_QUERY,
-        SAY, SHOW_AGENT, SEE, FETCH, FINISH, GIVE_UP, ASSISTANT, SET_ALARM, SET_TIMER,
+        SAY, SHOW_AGENT, SEE, ANNOTATE, FETCH, FINISH, GIVE_UP, ASSISTANT, SET_ALARM, SET_TIMER,
         WAIT_FOR, DEVICE_INFO, DEVICE_CONTROL, SYSTEM_SETTINGS, CLIPBOARD, ALARM_MANAGE, CALENDAR_OP,
         VIRTUAL_DISPLAY, MEMORY_GET, MEMORY_WRITE, FILE_READ, FILE_WRITE, APP_MANAGE, TERMINAL_OP, PERSONAL_READ,
         BROWSE_INFO, BROWSE_RELOAD, BROWSE_WAIT, WEB_SEARCH,

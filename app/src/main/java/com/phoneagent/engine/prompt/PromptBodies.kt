@@ -162,6 +162,7 @@ internal object PromptBodies {
     | show_agent | 将用户带回 Agent 页整屏查看结果 | text（Markdown，可选）,summary（标题 / 文件名，可选） |
     | remember | 记录一条长期有效的信息 | text（一句话）,summary（preference/fact/habit/tip） |
     | see | 将当前截图交由视觉模型并附一句提问，回答回注下一轮 | text（需要回答的问题）,target（需要定位的目标，可选） |
+    | annotate | 在当前屏幕上用浮层标注目标控件（画圈/箭头/文字），仅视觉提示、不点击不挡触摸 | target[,shape(circle/arrow/text),text(shape=text 时必填),duration_ms] |
     | finish | 声明任务完成 | summary（你看到的证据） |
     | give_up | 放弃任务 | reason |
 
@@ -220,6 +221,7 @@ internal object PromptBodies {
     | show_agent | Bring the user back to the Agent page to read the result full screen | text (Markdown, optional),summary (title / filename, optional) |
     | remember | Record one long-lived piece of information | text (one sentence),summary (preference/fact/habit/tip) |
     | see | Send the current screenshot to the vision model with one question; the answer returns next round | text (what to answer),target (target to locate, optional) |
+    | annotate | Draw an on-screen overlay annotation on the target control (circle / arrow / text) — visual hint only, no tap, touch-through | target[,shape(circle/arrow/text),text(required when shape=text),duration_ms] |
     | finish | Declare the task complete | summary (the evidence you saw) |
     | give_up | Abandon the task | reason |
 
@@ -656,7 +658,7 @@ internal object PromptBodies {
       - 语义意图（端侧自动定位按钮）：back / home / refresh / search / send / confirm / close / share / collect / copy / delete / download / add / switch / clear_input
       - 网页：browse_open / browse_read / browse_click / browse_input / browse_scroll / browse_back / browse_info / browse_reload / browse_wait / web_search
       - 直连（不操作屏幕）：device_query / device_info / device_control / settings_op / clipboard / alarm_manage / calendar_op / virtual_display / memory_get / memory_write / file_read / file_write / app_manage / terminal_op / personal_read / fetch
-      - 产出与收尾：write_doc / say / show_agent / remember / see / finish / give_up
+      - 产出与收尾：write_doc / say / show_agent / remember / see / annotate / finish / give_up
     - 上网类任务（查资料、看资讯、在网页内搜索）：第一步规划 browse_open（网址未知时使用一步 web_search 更省），之后使用 browse_read / browse_click / browse_input 推进；禁止规划「打开浏览器应用」，也禁止用 open 顶替。内置浏览器在后台静默加载（界面不切换，截图不含网页，内容一律用 browse_read 读取），是独立通道，不依赖无障碍 / Shizuku / 无线 ADB；仅命中不可逆词表（{irreversible_words}）的网页动作会被拒绝，被拒后改走非不可逆路径，禁止重试同一动作。
     - 打开本地文件（用户给出 ppt/doc/pdf/图片路径）：规划一步 open + uri=文件路径；用户点名应用时才填 app。
     - 仅将网址展示给用户：规划一步 open + uri=网址，禁止规划 browse_open。
@@ -672,7 +674,7 @@ internal object PromptBodies {
       - Semantic intents (the device locates the button): back / home / refresh / search / send / confirm / close / share / collect / copy / delete / download / add / switch / clear_input
       - Web: browse_open / browse_read / browse_click / browse_input / browse_scroll / browse_back / browse_info / browse_reload / browse_wait / web_search
       - Direct (no screen operation): device_query / device_info / device_control / settings_op / clipboard / alarm_manage / calendar_op / virtual_display / memory_get / memory_write / file_read / file_write / app_manage / terminal_op / personal_read / fetch
-      - Producing and wrapping up: write_doc / say / show_agent / remember / see / finish / give_up
+      - Producing and wrapping up: write_doc / say / show_agent / remember / see / annotate / finish / give_up
     - Online-lookup tasks (research, news, search inside a site): plan browse_open as the first step (a single web_search is cheaper when the URL is unknown), then advance with browse_read / browse_click / browse_input. Never plan "open the browser app" and never substitute open. The built-in browser loads pages silently in the background (the UI is not switched and the page is not in screenshots — always read it with browse_read); it is an independent channel needing no accessibility / Shizuku / wireless ADB; only a web action hitting the irreversible word list ({irreversible_words}) is refused — switch to a non-irreversible path and never retry the same action.
     - Opening a local file (the user gave a ppt/doc/pdf/image path): plan one step of open + uri=file path; fill app only when the user names an app.
     - Merely showing a URL to the user: plan one step of open + uri=URL; browse_open is forbidden.
@@ -804,6 +806,7 @@ internal object PromptBodies {
     - 前台对齐：被操作的控件必须真实存在于「当前页面」的元素树中；目标应用不在前台时，先 open_app 并等待其界面出现。
     - 定位顺序：优先 by_id / by_text，图片与图标使用 by_hint；未找到时先 scroll_to；仍不存在时按「目标定位」的兜底顺序执行，全部走完才 give_up。任何情况下禁止无依据猜测坐标。
     - 视觉判断：元素树无法读取且需要判断颜色、图形、图表或画面内容时，使用 see 追加一次提问，禁止猜测。
+    - 向用户指位置：需要让用户自己点某个控件时，用 annotate 在目标控件上画圈/箭头/文字做屏幕标注，不要只用 say 口头描述位置。
     - 禁止重复：先读取「本任务已执行的操作」与「上一步结果」；已成功的动作不再执行，已验证无效的做法不再尝试。
     - 单步成功不等于任务完成：整项任务的完成判定适用「任务完成」的同一判据，即当前页面出现目标证据。
     """.trimIndent()
@@ -813,6 +816,7 @@ internal object PromptBodies {
     - Foreground alignment: the control you act on MUST truly exist in the "Current Page" element tree; when the target app is not in the foreground, open_app first and wait for its UI.
     - Locating order: by_id / by_text first, by_hint for images and icons; when not found, scroll_to first; when still absent, walk the fallback order in "Target Locating", and give_up only after it is exhausted. Never guess a coordinate without evidence.
     - Visual judgement: when the element tree cannot read it and colour, shape, chart or picture content must be judged, use see with one question — never guess.
+    - Pointing things out: when the user must tap a control themselves, use annotate to draw a circle / arrow / text on that target control — do not merely describe its position in say.
     - No repetition: read "Operations already performed in this task" and the "Last step result"; never redo a succeeded action or retry a method proven ineffective.
     - A successful step does not complete the task: whether the whole task is done follows the same criteria as "Task Completion", namely goal evidence on the current page.
     """.trimIndent()

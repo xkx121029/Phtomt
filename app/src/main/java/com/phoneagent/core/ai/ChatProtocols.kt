@@ -149,7 +149,13 @@ internal class AnthropicAdapter(private val json: Json) : ChatProtocolAdapter {
             append("{\"model\":${JsonPrimitive.quote(model)}")
             append(",\"max_tokens\":$maxTokens")
             append(",\"temperature\":$temperature")
-            if (system.isNotBlank()) append(",\"system\":${JsonPrimitive.quote(system)}")
+            if (system.isNotBlank()) {
+                // R3 前缀缓存：系统提示在任务内字节稳定，标 ephemeral 缓存断点让 Claude 复用前缀
+                // （按数组块形态下发；与字符串形态等价，但支持 cache_control）
+                append(",\"system\":[{\"type\":\"text\",\"text\":")
+                append(JsonPrimitive.quote(system))
+                append(",\"cache_control\":{\"type\":\"ephemeral\"}}]")
+            }
             append(",\"stream\":$stream")
             append(",\"messages\":[")
             chat.forEachIndexed { i, msg ->

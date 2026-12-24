@@ -56,6 +56,7 @@ class ExecutionPhaseTest {
         val thinkings = mutableListOf<String>()
         val done = mutableListOf<String>()
         val finished = mutableListOf<Pair<String, String?>>()
+        val roamTurns = mutableListOf<Pair<String, Boolean>>()
         var learnTemplate = 0
         var clearCheckpoint = 0
         var distill = 0
@@ -93,6 +94,8 @@ class ExecutionPhaseTest {
         val guided: AgentIntent? = null,
         /** 完成前复核时再观察到的页面（默认空页面 = 没有持久状态） */
         val reobserved: ScreenSnapshot = ScreenSnapshot(),
+        /** 漫游：finish / give_up 应转成回合汇报并续跑，不写终态、不停引擎 */
+        val roaming: Boolean = false,
     ) {
         val f = fake
         var earlyDone = 0
@@ -122,6 +125,8 @@ class ExecutionPhaseTest {
                 showDone = { text, _, _ -> f.done += text },
                 setAgentRunning = { },
                 addConversation = { role: String, content: String -> f.conversations += "$role:$content" },
+                roaming = { roaming },
+                onRoamTurn = { summary, blocked -> f.roamTurns += summary to blocked },
             ),
             record = ExecutionRecordHooks(
                 recordStep = { _, _, status, _, _, reason -> f.steps += "$status:$reason" },
@@ -270,6 +275,44 @@ class ExecutionPhaseTest {
         assertEquals("全部完成", fixture.f.completedWith)
         assertEquals(AgentState.Phase.DONE, fixture.f.state.phase)
         assertTrue(fixture.f.finished.any { it.first == TaskMemoryEntry.STATUS_SUCCESS })
+    }
+
+    @Test
+    fun `漫游中完成只算回合产出并继续跑`() = runTest {
+        val fixture = Fixture(
+            roaming = true,
+            translation = IntentTranslator.TranslationResult.Command(
+                AgentAction(type = ActionType.TASK_DONE, summary = "发完一条消息"),
+            ),
+        )
+        val s = session(AgentIntent(intent = IntentType.FINISH), step = 3)
+        val outcome = fixture.phase.run(s)
+
+        assertEquals(StepOutcome.Continue, outcome)
+        assertEquals(listOf("发完一条消息" to false), fixture.f.roamTurns)
+        assertEquals(0, fixture.f.finished.size)
+        assertEquals(0, fixture.f.stops)
+        assertEquals(0, fixture.f.learnTemplate)
+        assertEquals(0, fixture.f.distill)
+        assertEquals(0, fixture.f.done.size)
+    }
+
+    @Test
+    fun `漫游中放弃只算受阻回合不按失败收尾`() = runTest {
+        val fixture = Fixture(
+            roaming = true,
+            translation = IntentTranslator.TranslationResult.Command(
+                AgentAction(type = ActionType.TASK_DONE, summary = "页面打不开"),
+            ),
+        )
+        val s = session(AgentIntent(intent = IntentType.GIVE_UP), step = 3)
+        val outcome = fixture.phase.run(s)
+
+        assertEquals(StepOutcome.Continue, outcome)
+        assertEquals(listOf("页面打不开" to true), fixture.f.roamTurns)
+        assertEquals(0, fixture.f.finished.size)
+        assertEquals(0, fixture.f.stops)
+        assertEquals(0, fixture.f.done.size)
     }
 
     @Test

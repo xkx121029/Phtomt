@@ -214,6 +214,11 @@
             android:name=".overlay.PageMarkOverlayService"
             android:exported="false" />
 
+        <!-- 屏幕标注覆盖层：在目标控件上画圈/箭头/文字（复用悬浮窗覆盖层，不拦截触摸） -->
+        <service
+            android:name=".overlay.AnnotateOverlayService"
+            android:exported="false" />
+
         <!-- 无线 ADB 配对接收器已迁入 Provider（com.phoneagent.provider）：
              通知栏内联输入配对码的回调在 Provider 进程内处理，主应用的配对码改在设置页输入 -->
 

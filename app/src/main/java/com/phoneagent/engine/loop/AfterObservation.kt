@@ -29,6 +29,7 @@ import com.phoneagent.engine.runtime.ObservationPolicy
  * @property step 动作发生在第几步
  * @property diffText 面向模型的「前后差异」摘要（已脱敏，不截断）
  * @property capturedAtMs 抓取时刻，用于过期判定
+ * @property busSeq 抓取时观察总线的最新序号（-1 = 总线未启用）；下一步若序号前进说明页面又变了
  */
 internal data class AfterObservation(
     val snapshot: ScreenSnapshot,
@@ -36,6 +37,7 @@ internal data class AfterObservation(
     val step: Int,
     val diffText: String,
     val capturedAtMs: Long,
+    val busSeq: Long = -1L,
 )
 
 /** 动作后快照不可复用的原因（同时用于日志文案与统计口径） */
@@ -45,6 +47,7 @@ internal enum class AfterRejectReason(val label: String) {
     LOADING("页面仍在加载"),
     VISION_PRIMARY("强制视觉模式，每步都需要截图"),
     STALE("快照已过期"),
+    CHANGED("动作后页面又发生了变化（观察总线）"),
 }
 
 /** 「动作即观察」的判定与差异摘要（纯函数，可单测） */
@@ -60,6 +63,7 @@ internal object AfterObservationPolicy {
         ActionType.REMEMBER,
         ActionType.DEVICE_QUERY,
         ActionType.SHOW_AGENT,
+        ActionType.ANNOTATE,
         ActionType.MCP_CALL,
         ActionType.WRITE_DOC,
         ActionType.TASK_DONE,
@@ -73,6 +77,10 @@ internal object AfterObservationPolicy {
      */
     fun shouldCapture(actionType: String, verified: Boolean): Boolean =
         verified && actionType !in NON_SCREEN_ACTIONS
+
+    /** 观察总线是否在快照抓取之后又推送过新的事件（任一 -1 表示总线未启用，不算变化） */
+    fun changedSince(after: AfterObservation, currentBusSeq: Long): Boolean =
+        after.busSeq >= 0L && currentBusSeq >= 0L && currentBusSeq > after.busSeq
 
     /**
      * 下一步是否可以跳过完整观察。
@@ -108,18 +116,21 @@ internal object AfterObservationPolicy {
      * 构造动作后快照。差异摘要只覆盖「标签/值/选中态/可编辑性」这类语义变化，
      * 不含坐标——滚动导致的坐标位移不该被描述成「整页都变了」。
      */
+    @Suppress("LongParameterList")
     fun capture(
         before: ScreenSnapshot,
         after: ScreenSnapshot,
         actionType: String,
         step: Int,
         capturedAtMs: Long = System.currentTimeMillis(),
+        busSeq: Long = -1L,
     ): AfterObservation = AfterObservation(
         snapshot = after,
         actionType = actionType,
         step = step,
         diffText = buildDiff(before, after),
         capturedAtMs = capturedAtMs,
+        busSeq = busSeq,
     )
 
     /** 生成「动作前 → 动作后」差异摘要（已脱敏，不做节点数与长度截断） */

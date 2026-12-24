@@ -323,6 +323,15 @@ class MainViewModel(
 
     fun startAgent(task: String) = agentDomain.startAgent(task)
 
+    /** 开启漫游：无终点持续运行，用户可随时补充指令 */
+    fun startRoam(task: String) = agentDomain.startRoam(task)
+
+    /** 漫游中追加指令：下一步立刻生效，不排队等当前回合结束 */
+    fun submitRoamInstruction(text: String) = agentDomain.submitRoamInstruction(text)
+
+    /** 用户主动结束漫游 */
+    fun stopRoam() = agentDomain.stopRoam()
+
     /**
      * 保存配置并起跑任务：写入设置后立刻发任务，写入完成之前不启动引擎。
      *

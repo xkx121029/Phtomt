@@ -35,11 +35,11 @@ class ActionModePolicyTest {
 
     @Test
     fun 风险分档_三档之和等于全集() {
-        // 低 35 + 中 21 + 高 5 = 61 = IntentType.ALL（65）减去自由专属的四项
+        // 低 36 + 中 21 + 高 5 = 62 = IntentType.ALL（66）减去自由专属的四项
         // （web_search 属低风险浏览器只读，calendar_op 属中风险设备写入）
-        assertEquals(61, ActionPolicy.tiered.size)
-        assertEquals(61, (IntentType.ALL - ActionPolicy.freeOnly).size)
-        assertEquals(35, ActionPolicy.lowRisk.size)
+        assertEquals(62, ActionPolicy.tiered.size)
+        assertEquals(62, (IntentType.ALL - ActionPolicy.freeOnly).size)
+        assertEquals(36, ActionPolicy.lowRisk.size)
         assertEquals(21, ActionPolicy.midRisk.size)
         assertEquals(5, ActionPolicy.highRisk.size)
     }

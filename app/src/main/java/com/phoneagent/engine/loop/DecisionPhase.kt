@@ -101,6 +101,20 @@ internal class DecisionPhase(
     // 引擎循环刻意兜底捕获，避免单个异常打断整个任务，此处按规则豁免
     @Suppress("TooGenericExceptionCaught")
     private val completedSteps: () -> Int,
+    /**
+     * R4 端侧 3B 意图分类器钩子：本地规则未命中时尝试模型化反射；null 或未达标（默认关闭）
+     * 时保持原行为不变。超时/异常返回 null，不影响后续云端决策。
+     */
+    private val classifyOnDevice: (
+        suspend (task: String, snapshot: ScreenSnapshot, pageType: String) -> AgentIntent?
+    )? = null,
+    /**
+     * 端侧 3B 视觉决策钩子：规则与纯文本分类器均未命中时，尝试看图 + 任务 + 控件清单输出带 target 的意图。
+     * 仅在截图可用且启用时由 AgentEngine 接线；超时/异常/输出非法返回 null，不影响后续云端决策。
+     */
+    private val visionDecide: (
+        suspend (task: String, screenshot: Bitmap?, snapshot: ScreenSnapshot) -> AgentIntent?
+    )? = null,
 ) : StepPhase {
 
     // inline：块里可能要调 suspend 的推参逻辑（inferMissingArgs），
@@ -142,12 +156,26 @@ internal class DecisionPhase(
         val forceCloudReview = loopGuard.shouldForceCloudReview()
         val localIntent = if (macroIntent == null && !forceCloudReview) {
             // pageType 直接取观察段的结论：本步再推断一次等于把同一份标签全量扫描两遍
-            tryOrNull("端侧决策失败") {
+            val ruleIntent = tryOrNull("端侧决策失败") {
                 localDecision.decide(session.semanticSnapshot, annotated.pageType)
             } as? AgentIntent
+            // R4：规则未命中时尝试端侧 3B 意图分类器（默认关闭，离线评测达标才启用；失败静默退回云端）
+            val classified = ruleIntent ?: if (classifyOnDevice != null) {
+                tryOrNull("端侧意图分类失败") {
+                    classifyOnDevice.invoke(session.task, session.semanticSnapshot, annotated.pageType)
+                }
+            } else null
+            // 端侧 3B 视觉决策：规则与分类器均未命中时，看图结合任务输出带 target 的意图（默认关闭）
+            classified ?: if (visionDecide != null) {
+                tryOrNull("端侧视觉决策失败") {
+                    visionDecide.invoke(session.task, session.screenshot, session.semanticSnapshot)
+                }
+            } else null
         } else {
             if (forceCloudReview) hooks.log(AgentLog.Level.WARN,
-                "连续 ${loopGuard.localDecisionStreakValue} 次端侧决策，本步强制云端复核")
+                "连续 ${loopGuard.localDecisionStreakValue} 次端侧决策且页面无推进，本步强制云端复核")
+            // R4：本轮跳过端侧判定（宏接力/强制复核），仍要让跨步反射状态看到这一步的页面
+            localDecision.observe(session.semanticSnapshot)
             null
         }
         var decidedIntent: AgentIntent? = null
@@ -217,10 +245,12 @@ internal class DecisionPhase(
             return StepOutcome.Fatal("决策为空")
         }
         var intent: AgentIntent = decidedIntent
-        // 端侧连续多次决策 → 疑似死循环，主动反馈一次（v2.2.1 八）
+        // 端侧连续多次决策 → 疑似死循环，主动反馈一次（v2.2.1 八）。
+        // 页面推进续期：本步页面相对上一步有变化时，端侧连续计数清零，不把"还在推进"的步骤
+        // 推给云端排队；只有页面没变、原地打转的连续端侧决策才累计到阈值触发强制复核。
         if (fromLocal) {
-            if (loopGuard.onLocalDecision(true)) {
-                hooks.log(AgentLog.Level.WARN, "连续 ${loopGuard.localDecisionStreakValue} 次端侧决策，可能死循环")
+            if (loopGuard.onLocalDecision(true, pageProgressed = localDecision.pageChangedThisStep)) {
+                hooks.log(AgentLog.Level.WARN, "连续 ${loopGuard.localDecisionStreakValue} 次端侧决策且页面无推进，可能死循环")
                 hooks.notifyLocalLoop()
             }
         } else {
@@ -244,8 +274,15 @@ internal class DecisionPhase(
         //     MCP 技能 → 就地调用，把返回结果作为"上一步结果"回注上下文后进入下一轮，不产生设备动作；
         //     未知 / 已停用 / 缺参 → 把中文原因回注给 AI 纠正，连续多次仍不改正即收尾，避免死循环。
         // 技能归一化异常（技能表解析/参数校验内部出错）不影响主流程：视为「无技能命中」继续转译
-        val normalized = tryOrNull("技能归一化失败") { skillGateway?.normalize(intent) }
-            as? SkillCompat.Normalized
+        // 端侧决策直出的意图必为标准意图（LocalDecisionEngine 只产出 IntentType 常量，不可能是技能名）：
+        // 跳过技能表查找——省一次归一化，也避免同名用户技能劫持端侧意图；同时清掉技能错误计数（与 Intent 分支等价）
+        val normalized = if (fromLocal) {
+            setSkillErrorStreak(0)
+            null
+        } else {
+            tryOrNull("技能归一化失败") { skillGateway?.normalize(intent) }
+                as? SkillCompat.Normalized
+        }
         if (normalized != null) {
             when (normalized) {
                 is SkillCompat.Normalized.Intent -> {
@@ -358,6 +395,8 @@ internal class DecisionPhase(
 
         // 页面记忆：此刻意图已定稿（技能归一化之后），记为待记路径边的动作
         hooks.pageMemoryOnIntent(intent)
+        // R4：记录本步最终意图（含云端/宏），下一步的"滚动无进展/页面回弹"反射据此判定
+        localDecision.onIntentDecided(intent)
         session.intent = intent
         session.fromLocal = fromLocal
         return StepOutcome.Continue

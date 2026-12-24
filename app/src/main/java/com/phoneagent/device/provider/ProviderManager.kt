@@ -102,6 +102,16 @@ object ProviderManager {
     private val _apiVersion = MutableStateFlow<Int?>(null)
 
     /**
+     * 连接代次：每次绑定成功、断开、作废或重置时递增。
+     *
+     * 观察总线订阅等长生命周期资源据此判断自己持有的是否还是当前连接的订阅——
+     * 旧代次的订阅在 Provider 重启后不会再有回调，必须重新订阅。
+     */
+    @Volatile
+    var connectionGeneration: Long = 0L
+        private set
+
+    /**
      * 已绑定组件报告的 AIDL 契约版本（未绑定为 null）。
      *
      * 兼容判定只看它，不看 versionName（见 [ProviderContract]）：绑定回调里刷新，断开即作废。
@@ -123,6 +133,7 @@ object ProviderManager {
             runCatching { service?.linkToDeath(deathRecipient, 0) }
             provider = remote
             _connected.value = true
+            connectionGeneration++
             _lastError.value = null
             val api = runCatching { remote?.apiVersion() }.getOrNull()
             _apiVersion.value = api
@@ -134,6 +145,7 @@ object ProviderManager {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             provider = null
+            connectionGeneration++
             _connected.value = false
             _apiVersion.value = null
             _lastError.value = "服务组件进程已断开"
@@ -145,6 +157,7 @@ object ProviderManager {
 
         override fun onNullBinding(name: ComponentName?) {
             provider = null
+            connectionGeneration++
             _connected.value = false
             _apiVersion.value = null
             connecting = false
@@ -513,6 +526,7 @@ object ProviderManager {
     private fun invalidate(reason: String) {
         val ctx = appContext
         provider = null
+        connectionGeneration++
         _connected.value = false
         _apiVersion.value = null
         _lastError.value = reason
@@ -525,6 +539,7 @@ object ProviderManager {
         val ctx = appContext ?: return
         runCatching { ctx.unbindService(connection) }
         provider = null
+        connectionGeneration++
         _connected.value = false
         _apiVersion.value = null
     }
@@ -542,6 +557,7 @@ object ProviderManager {
     fun resetConnection() {
         val ctx = appContext
         provider = null
+        connectionGeneration++
         connecting = false
         bindRejectReason = null
         _connected.value = false

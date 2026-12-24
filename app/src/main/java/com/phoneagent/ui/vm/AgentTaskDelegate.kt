@@ -148,6 +148,20 @@ class AgentTaskDelegate(
         engine.start(task)
     }
 
+    /** 漫游：首条输入作为起点，之后持续运行直到用户结束 */
+    fun startRoam(task: String) {
+        if (task.isBlank()) return
+        engine.startRoam(task)
+    }
+
+    /** 漫游中追加指令（运行中立即注入下一步；非漫游态退回普通任务） */
+    fun submitRoamInstruction(text: String) {
+        if (text.isBlank()) return
+        engine.submitRoamInstruction(text)
+    }
+
+    fun stopRoam() = engine.stopRoam()
+
     fun stopAgent() = engine.stop()
 
     /** 暂停当前任务（主循环在下一轮开头挂起，不消耗步数） */

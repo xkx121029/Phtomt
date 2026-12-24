@@ -1,5 +1,6 @@
 package com.phoneagent.engine.runtime
 
+import com.phoneagent.core.cancel.CancelBus
 import com.phoneagent.data.prefs.AppSettings
 import com.phoneagent.domain.model.AgentState
 import com.phoneagent.device.vision.StepShot
@@ -164,6 +165,8 @@ internal class TaskLifecycle(
      * Agent 决策走原 runTask 链路，行为不变。
      */
     private suspend fun dispatch(task: String, plan: TaskPlan?, chatOnly: Boolean = false, startStep: Int = 0) {
+        // R5：新一轮任务开始，清除上一轮停止留下的取消状态（新请求不再被旧旗标误伤）
+        CancelBus.begin()
         when (val decision = router(task, chatOnly)) {
             is RouteDecision.Chat -> decision.run()
             RouteDecision.Agent -> runTask(task, plan, startStep)

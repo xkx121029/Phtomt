@@ -59,6 +59,15 @@ class PageMemoryRecorder(
     /** semanticId→label 正查表：动作文案里把 by=id 的 value 还原成控件文字，保证同一控件两种定位方式记同一条边 */
     private var lastIdsToLabel: Map<String, String> = emptyMap()
 
+    /**
+     * 已记忆页面的内存缓存：每步都从 DataStore 全量加载页面太重（长任务里是 O(步数×页面数) 的读盘+解码）。
+     * 任务内只加载一次，新页入库后就地更新；[reset] 时清空，下个任务重新加载（避免 UI 删除后长期读到旧数据）。
+     */
+    private var cachedPages: List<PageMemoryEntry>? = null
+
+    /** 上一观察页的命中结果：同页反复观察直接返回，不再扫列表 */
+    private var lastKnown: PageMemoryEntry? = null
+
     /** 任务开始清空内存快照（DataStore 里的历史记忆保留） */
     fun reset() {
         lastFingerprint = ""
@@ -68,6 +77,9 @@ class PageMemoryRecorder(
         pendingFromControl = ""
         lastStepVerified = false
         lastSemanticIds = emptyMap()
+        lastIdsToLabel = emptyMap()
+        cachedPages = null
+        lastKnown = null
     }
 
     /**
@@ -87,6 +99,9 @@ class PageMemoryRecorder(
         }
         lastSemanticIds = pairs.toMap()
         lastIdsToLabel = pairs.filter { it.second.isNotBlank() }.associate { (l, id) -> id to l }
+
+        // 同页快速路径：页面没变时直接返回上一轮命中结果，省掉一次列表扫描
+        if (fp == lastFingerprint && pkg == lastPackage) return lastKnown
 
         val known = runCatching { findKnown(pkg, fp) }.getOrNull()
 
@@ -111,6 +126,14 @@ class PageMemoryRecorder(
             // 同形归并命中旧条目时返回的是旧页面（规范指纹）：回写 lastFingerprint，
             // 后续路径边的 from/to 都落在规范条目上，图谱不会因别名指纹断线
             lastFingerprint = entry?.fingerprint ?: fp
+            // 入库后就地更新内存缓存（仅当缓存已加载；未加载时保持 null，下次 findKnown 会全量加载）
+            if (entry != null) {
+                cachedPages = cachedPages?.let { pages ->
+                    pages.filterNot { it.appPackage == pkg && it.fingerprint == entry.fingerprint } + entry
+                }
+            }
+            // 同页快速路径的返回值：新页首次入库返回 null（不算命中旧记忆），之后同页返回该条目
+            lastKnown = entry ?: known
             // 边在入库之后提交：toFp 取归并后的规范指纹（若目标页与本页同形归并，
             // from == to 会被 commitPendingEdge 拒掉——相同结构的页面本就是同一页）
             if (pageChanged) commitPendingEdge(pkg, lastFingerprint)
@@ -131,9 +154,11 @@ class PageMemoryRecorder(
         lastStepVerified = verified
     }
 
-    /** 按包名+指纹查已记忆页面 */
-    private suspend fun findKnown(pkg: String, fp: String): PageMemoryEntry? =
-        store.loadPageMemories().firstOrNull { it.appPackage == pkg && it.fingerprint == fp }
+    /** 按包名+指纹查已记忆页面（优先走内存缓存，任务内只读一次 DataStore） */
+    private suspend fun findKnown(pkg: String, fp: String): PageMemoryEntry? {
+        val pages = cachedPages ?: store.loadPageMemories().also { cachedPages = it }
+        return pages.firstOrNull { it.appPackage == pkg && it.fingerprint == fp }
+    }
 
     /** 把暂存的「上页 —[动作]→ 本页」边落库（fire-and-forget，失败静默）；[toFp] 是本次观察到的目标页指纹 */
     private fun commitPendingEdge(pkg: String, toFp: String) {

@@ -70,4 +70,50 @@ internal class StepSession(
      * 只有真正改变页面、且已验证交付的动作才会写入。
      */
     var afterObservation: AfterObservation? = null
+
+    /** 单步性能埋点累加器（P0）：各阶段就地写入，回合结束时由引擎固化并落库 */
+    val timing: StepTimingRecorder = StepTimingRecorder(step)
+}
+
+/**
+ * 单步性能埋点累加器（P0）：各阶段就地写入，回合结束时由引擎固化为
+ * [com.phoneagent.device.vision.StepTiming]。
+ */
+internal class StepTimingRecorder(val step: Int) {
+    var observeMs: Long = 0
+    var captureMs: Long = 0
+    var preprocessMs: Long = 0
+    var decisionMs: Long = 0
+    var firstTokenMs: Long = -1
+    var translateMs: Long = 0
+    var executeMs: Long = 0
+    var settleMs: Long = 0
+    var retryCount: Int = 0
+    var localDecision: Boolean = false
+    var visionSource: String = ""
+    var retryReason: String = ""
+    var parseFailed: Boolean = false
+    var settleUnstable: Boolean = false
+
+    fun build(taskId: Long, taskName: String?, totalMs: Long): com.phoneagent.device.vision.StepTiming =
+        com.phoneagent.device.vision.StepTiming(
+            taskId = taskId,
+            taskName = taskName,
+            step = step,
+            observeMs = observeMs,
+            captureMs = captureMs,
+            preprocessMs = preprocessMs,
+            decisionMs = decisionMs,
+            firstTokenMs = firstTokenMs,
+            translateMs = translateMs,
+            executeMs = executeMs,
+            settleMs = settleMs,
+            totalMs = totalMs,
+            retryCount = retryCount,
+            localDecision = localDecision,
+            visionSource = visionSource,
+            retryReason = retryReason,
+            parseFailed = parseFailed,
+            settleUnstable = settleUnstable,
+        )
 }

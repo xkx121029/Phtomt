@@ -135,6 +135,17 @@ class ProviderService : Service() {
 
         override fun watchdogStatus(): String =
             runCatching { WatchdogConfig.statusJson(applicationContext) }.getOrDefault("{}")
+
+        override fun subscribeObservation(consumer: IObservationConsumer?, throttleMs: Int): Int =
+            ObservationBus.subscribe(consumer, throttleMs)
+
+        override fun unsubscribeObservation(token: Int) {
+            ObservationBus.unsubscribe(token)
+        }
+
+        override fun requestObservationFullFrame() {
+            ObservationBus.requestFullFrame()
+        }
     }
 
     /** Binder 线程阻塞等待 Bridge 的挂起实现；异常一律收口成失败回执，不允许炸穿 Binder 线程。
@@ -160,7 +171,7 @@ class ProviderService : Service() {
     }
 
     companion object {
-        /** 契约版本（与 [ProviderApi.API_VERSION] 保持一致，v4：新增大块数据分片传输） */
+        /** 契约版本（与 [ProviderApi.API_VERSION] 保持一致，v6：新增观察总线订阅/退订/完整帧请求） */
         const val API_VERSION = ProviderApi.API_VERSION
     }
 }

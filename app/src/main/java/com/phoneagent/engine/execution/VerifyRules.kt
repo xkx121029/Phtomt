@@ -88,6 +88,16 @@ internal object VerifyRules {
     }
 
     /**
+     * R2：动作后观察总线等待静默窗口超时（unstable=true）时回注给 AI 的提示。
+     *
+     * 语义等同现有失败回注：告诉模型"这一下已下发但页面还在变，现在读到的是中间态"，
+     * 不额外计步、不重复执行动作；下一步的完整观察会拿到稳定后的页面。
+     */
+    fun unstableHint(): String =
+        "\n\n注意：动作下发后界面仍在持续变化（等待稳定超时，unstable），当前读到的可能只是中间态。" +
+            "不要原地重复同一下动作：先观察当前页面确认结果；若页面仍在加载，可用 wait 稍候再继续。"
+
+    /**
      * 动作执行后的界面稳定等待（毫秒）。
      *
      * 主循环原先固定 `delay(400)`：不管这一步有没有碰界面，都一律空等 400ms。
@@ -105,7 +115,7 @@ internal object VerifyRules {
     const val NO_SETTLE_MS = 60L
 
     /** 不触碰 UI 的动作类型：执行它们不会让页面发生任何变化 */
-    private val NO_SETTLE_TYPES = setOf(ActionType.SAY, ActionType.REMEMBER, ActionType.DEVICE_QUERY)
+    private val NO_SETTLE_TYPES = setOf(ActionType.SAY, ActionType.REMEMBER, ActionType.DEVICE_QUERY, ActionType.ANNOTATE)
 
     /**
      * 本就不期待页面变化的动作类型（比 [NO_SETTLE_TYPES] 更宽）。
@@ -117,7 +127,7 @@ internal object VerifyRules {
     private val NON_PAGE_CHANGE_TYPES = setOf(
         ActionType.SAY, ActionType.REMEMBER, ActionType.DEVICE_QUERY, ActionType.DEVICE_OPS,
         ActionType.SHELL, ActionType.SHOW_AGENT, ActionType.MCP_CALL, ActionType.READ_NOTIFS,
-        ActionType.CLEAR_NOTIFS, ActionType.WRITE_DOC, ActionType.TASK_DONE,
+        ActionType.CLEAR_NOTIFS, ActionType.WRITE_DOC, ActionType.ANNOTATE, ActionType.TASK_DONE,
     )
 
     /** 该动作是否期待页面（元素树）发生变化 */

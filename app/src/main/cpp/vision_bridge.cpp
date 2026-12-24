@@ -59,6 +59,13 @@ using llama_sampler_init_temp_t = struct llama_sampler * (*)(float);
 using llama_sampler_free_t = void (*)(struct llama_sampler *);
 using llama_sampler_sample_t = llama_token (*)(struct llama_sampler *, struct llama_context *, int32_t);
 using llama_set_embeddings_t = void (*)(struct llama_context *, bool);
+// R4 意图分类轻量通路（纯文本 prompt + GBNF 约束解码）所需符号
+using llama_get_memory_t = llama_memory_t (*)(const struct llama_context *);
+using llama_memory_clear_t = void (*)(llama_memory_t, bool);
+using llama_tokenize_t = int32_t (*)(const struct llama_vocab *, const char *, int32_t, llama_token *, int32_t, bool, bool);
+using llama_n_ctx_t = uint32_t (*)(const struct llama_context *);
+using llama_sampler_init_grammar_t = struct llama_sampler * (*)(const struct llama_vocab *, const char *, const char *);
+using llama_sampler_init_greedy_t = struct llama_sampler * (*)(void);
 
 // ------- mtmd.h 函数指针 -------
 using mtmd_context_params_default_t = struct mtmd_context_params (*)(void);
@@ -116,6 +123,12 @@ llama_sampler_init_temp_t           pf_llama_sampler_init_temp;
 llama_sampler_free_t                pf_llama_sampler_free;
 llama_sampler_sample_t              pf_llama_sampler_sample;
 llama_set_embeddings_t              pf_llama_set_embeddings;
+llama_get_memory_t                  pf_llama_get_memory;
+llama_memory_clear_t                pf_llama_memory_clear;
+llama_tokenize_t                    pf_llama_tokenize;
+llama_n_ctx_t                       pf_llama_n_ctx;
+llama_sampler_init_grammar_t        pf_llama_sampler_init_grammar;
+llama_sampler_init_greedy_t         pf_llama_sampler_init_greedy;
 
 // mtmd
 mtmd_context_params_default_t       pf_mtmd_context_params_default;
@@ -192,6 +205,12 @@ bool load_native_libs() {
     LOAD_LIB(g_libllama, pf_llama_sampler_free,                "llama_sampler_free");
     LOAD_LIB(g_libllama, pf_llama_sampler_sample,              "llama_sampler_sample");
     LOAD_LIB(g_libllama, pf_llama_set_embeddings,              "llama_set_embeddings");
+    LOAD_LIB(g_libllama, pf_llama_get_memory,                  "llama_get_memory");
+    LOAD_LIB(g_libllama, pf_llama_memory_clear,                "llama_memory_clear");
+    LOAD_LIB(g_libllama, pf_llama_tokenize,                    "llama_tokenize");
+    LOAD_LIB(g_libllama, pf_llama_n_ctx,                       "llama_n_ctx");
+    LOAD_LIB(g_libllama, pf_llama_sampler_init_grammar,        "llama_sampler_init_grammar");
+    LOAD_LIB(g_libllama, pf_llama_sampler_init_greedy,         "llama_sampler_init_greedy");
 
     LOAD_LIB(g_libmtmd, pf_mtmd_context_params_default,        "mtmd_context_params_default");
     LOAD_LIB(g_libmtmd, pf_mtmd_init_from_file,                "mtmd_init_from_file");
@@ -462,5 +481,262 @@ Java_com_phoneagent_device_vision_NativeVisionEngine_nativeDetect(
 
     std::string out = detokenize(vm->vocab, gen_tokens);
     pf_llama_sampler_free(smpl);
+    return env->NewStringUTF(out.c_str());
+}
+
+// R4 端侧 3B 意图分类轻量通路（无图片）：
+//   nativeClassify(handle, prompt, grammar, maxTokens) -> String(模型文本)
+// 与 nativeDetect 共用同一 llama_context（调用方需串行化）；grammar 为 GBNF，
+// 输出被约束为意图 id 枚举之一。看门狗 15s：超时返回 __ERR_TIMEOUT__，由 Kotlin 侧退回规则。
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_phoneagent_device_vision_NativeVisionEngine_nativeClassify(
+        JNIEnv * env, jclass, jlong handle,
+        jstring prompt, jstring grammar, jint maxTokens) {
+    if (!handle) return env->NewStringUTF("__ERR_NOT_LOADED__");
+    VisionModel * vm = reinterpret_cast<VisionModel *>(handle);
+    if (!vm->loaded) return env->NewStringUTF("__ERR_NOT_READY__");
+    if (!pf_llama_tokenize || !pf_llama_sampler_init_grammar || !pf_llama_sampler_init_greedy) {
+        return env->NewStringUTF("__ERR_SYMBOL__");
+    }
+
+    const long TIMEOUT_S = 15;
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto elapsed_s = [&]() -> long {
+        return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
+    };
+
+    std::string prompt_text;
+    {
+        const char * p = env->GetStringUTFChars(prompt, nullptr);
+        prompt_text = p ? p : "";
+        env->ReleaseStringUTFChars(prompt, p);
+    }
+    std::string grammar_text;
+    {
+        const char * g = env->GetStringUTFChars(grammar, nullptr);
+        grammar_text = g ? g : "";
+        env->ReleaseStringUTFChars(grammar, g);
+    }
+    if (prompt_text.empty()) return env->NewStringUTF("__ERR_PROMPT__");
+
+    // 清空上一轮 KV 缓存（符号存在时），避免残留序列干扰本次分类
+    if (pf_llama_get_memory && pf_llama_memory_clear) {
+        pf_llama_memory_clear(pf_llama_get_memory(vm->lctx), true);
+    }
+
+    // tokenize：先按字节数估算容量，不足时按返回的负数需求扩容重试
+    std::vector<llama_token> tokens(prompt_text.size() + 32);
+    int32_t n_tok = pf_llama_tokenize(vm->vocab, prompt_text.c_str(), (int32_t) prompt_text.size(),
+                                      tokens.data(), (int32_t) tokens.size(), true, true);
+    if (n_tok < 0) {
+        tokens.resize((size_t) (-n_tok));
+        n_tok = pf_llama_tokenize(vm->vocab, prompt_text.c_str(), (int32_t) prompt_text.size(),
+                                  tokens.data(), (int32_t) tokens.size(), true, true);
+    }
+    if (n_tok <= 0) return env->NewStringUTF("__ERR_TOKENIZE__");
+    const uint32_t n_ctx = pf_llama_n_ctx ? pf_llama_n_ctx(vm->lctx) : 8192;
+    if ((uint32_t) n_tok + 64 > n_ctx) return env->NewStringUTF("__ERR_TOO_LONG__");
+    tokens.resize((size_t) n_tok);
+
+    // 分批预填充 prompt（每批 ≤ 256 token，避免超过上下文 n_batch 512），仅最后一批最后一个 token 要 logits
+    const int32_t chunk_max = 256;
+    llama_batch batch = pf_llama_batch_init(chunk_max, 0, 1);
+    llama_pos n_past = 0;
+    for (int32_t off = 0; off < n_tok; off += chunk_max) {
+        if (elapsed_s() >= TIMEOUT_S) {
+            pf_llama_batch_free(batch);
+            return env->NewStringUTF("__ERR_TIMEOUT__");
+        }
+        int32_t len = n_tok - off;
+        if (len > chunk_max) len = chunk_max;
+        batch.n_tokens = len;
+        for (int32_t j = 0; j < len; j++) {
+            batch.token[j] = tokens[(size_t) (off + j)];
+            batch.pos[j] = n_past + j;
+            batch.n_seq_id[j] = 1;
+            batch.seq_id[j][0] = 0;
+            batch.logits[j] = (off + len == n_tok && j == len - 1) ? 1 : 0;
+        }
+        if (pf_llama_decode(vm->lctx, batch) != 0) {
+            pf_llama_batch_free(batch);
+            return env->NewStringUTF("__ERR_EVAL__");
+        }
+        n_past += len;
+    }
+
+    // 采样链：grammar（约束为意图 id 枚举）+ greedy（确定性、零温度）
+    llama_sampler_chain_params sp = pf_llama_sampler_chain_default_params();
+    sp.no_perf = true;
+    struct llama_sampler * smpl = pf_llama_sampler_chain_init(sp);
+    if (!grammar_text.empty()) {
+        struct llama_sampler * g = pf_llama_sampler_init_grammar(vm->vocab, grammar_text.c_str(), "root");
+        if (g) pf_llama_sampler_chain_add(smpl, g);
+    }
+    pf_llama_sampler_chain_add(smpl, pf_llama_sampler_init_greedy());
+
+    const int n_max = maxTokens > 0 ? (maxTokens < 64 ? maxTokens : 64) : 16;
+    std::vector<llama_token> gen_tokens;
+    gen_tokens.reserve((size_t) n_max);
+    for (int i = 0; i < n_max; i++) {
+        if (elapsed_s() >= TIMEOUT_S) {
+            pf_llama_batch_free(batch);
+            pf_llama_sampler_free(smpl);
+            return env->NewStringUTF("__ERR_TIMEOUT__");
+        }
+        llama_token id = pf_llama_sampler_sample(smpl, vm->lctx, -1);
+        if (pf_llama_vocab_is_eog(vm->vocab, id)) break;
+        gen_tokens.push_back(id);
+        if (i + 1 >= n_max) break;
+        batch.n_tokens = 1;
+        batch.token[0] = id;
+        batch.pos[0] = n_past++;
+        batch.n_seq_id[0] = 1;
+        batch.seq_id[0][0] = 0;
+        batch.logits[0] = 1;
+        if (pf_llama_decode(vm->lctx, batch)) break;
+    }
+    pf_llama_batch_free(batch);
+    pf_llama_sampler_free(smpl);
+
+    std::string out = detokenize(vm->vocab, gen_tokens);
+    return env->NewStringUTF(out.c_str());
+}
+
+// 端侧 3B 视觉「决策」通路（带图 + 任务 + GBNF 约束输出意图 JSON）：
+//   nativeDetectDecision(handle, rgb, width, height, prompt, grammar, maxTokens, timeoutS)
+// 与 nativeDetect 的区别：
+//   - 提示词由 Kotlin 侧构造（含任务、控件清单、__HPA_IMAGE__ 占位符），C++ 只负责替换媒体标记，
+//     决策语义集中在 Kotlin 侧便于单测与评测；
+//   - 采样链用 GBNF grammar + greedy（确定性、零温度），把输出约束为标准意图 JSON，
+//     复用 nativeClassify 已验证可用的符号；
+//   - 推理前清 KV 缓存，避免连续 detect/decision 的残留序列干扰；
+//   - 看门狗默认 30s（决策输出短，比列控件的 120s 更激进，避免端侧 CPU 长时间占用）。
+// 与 nativeDetect / nativeClassify 共用同一 llama_context（调用方需串行化）。
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_phoneagent_device_vision_NativeVisionEngine_nativeDetectDecision(
+        JNIEnv * env, jclass, jlong handle,
+        jbyteArray rgb, jint width, jint height,
+        jstring prompt, jstring grammar, jint maxTokens, jint timeoutS) {
+    if (!handle) return env->NewStringUTF("__ERR_NOT_LOADED__");
+    VisionModel * vm = reinterpret_cast<VisionModel *>(handle);
+    if (!vm->loaded) return env->NewStringUTF("__ERR_NOT_READY__");
+    if (!pf_llama_sampler_init_grammar || !pf_llama_sampler_init_greedy) {
+        return env->NewStringUTF("__ERR_SYMBOL__");
+    }
+
+    const long TIMEOUT_S = timeoutS > 0 ? (timeoutS < 120 ? timeoutS : 120) : 30;
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto elapsed_s = [&]() -> long {
+        return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - t0).count();
+    };
+
+    std::string prompt_text;
+    {
+        const char * p = env->GetStringUTFChars(prompt, nullptr);
+        prompt_text = p ? p : "";
+        env->ReleaseStringUTFChars(prompt, p);
+    }
+    std::string grammar_text;
+    {
+        const char * g = env->GetStringUTFChars(grammar, nullptr);
+        grammar_text = g ? g : "";
+        env->ReleaseStringUTFChars(grammar, g);
+    }
+    if (prompt_text.empty()) return env->NewStringUTF("__ERR_PROMPT__");
+
+    // 清空上一轮 KV 缓存（符号存在时），避免残留序列干扰本次决策
+    if (pf_llama_get_memory && pf_llama_memory_clear) {
+        pf_llama_memory_clear(pf_llama_get_memory(vm->lctx), true);
+    }
+
+    // 把 Kotlin 侧的占位符替换为 mtmd 默认媒体标记
+    const char * media = pf_mtmd_default_marker();
+    if (!media) media = "<__media__>";
+    const std::string placeholder = "__HPA_IMAGE__";
+    size_t pos = prompt_text.find(placeholder);
+    if (pos != std::string::npos) {
+        prompt_text.replace(pos, placeholder.size(), media);
+    }
+
+    jbyte * rgbData = env->GetByteArrayElements(rgb, nullptr);
+    const unsigned char * img = reinterpret_cast<const unsigned char *>(rgbData);
+
+    mtmd_bitmap * bitmap = pf_mtmd_bitmap_init((uint32_t) width, (uint32_t) height, img);
+    env->ReleaseByteArrayElements(rgb, rgbData, JNI_ABORT);
+    if (!bitmap) return env->NewStringUTF("__ERR_BITMAP__");
+
+    mtmd_input_text text;
+    text.text = prompt_text.data();
+    text.text_len = prompt_text.size();
+    text.add_special = false;
+    text.parse_special = true;
+
+    mtmd_input_chunks * chunks = pf_mtmd_input_chunks_init();
+    const mtmd_bitmap * bitmaps[1] = { bitmap };
+    int32_t res = pf_mtmd_tokenize(vm->mctx, chunks, &text, bitmaps, 1);
+    pf_mtmd_bitmap_free(bitmap);
+    if (res != 0) {
+        pf_mtmd_input_chunks_free(chunks);
+        return env->NewStringUTF("__ERR_TOKENIZE__");
+    }
+
+    size_t n_chunks = pf_mtmd_input_chunks_size(chunks);
+    llama_pos n_past = 0;
+    for (size_t i = 0; i < n_chunks; i++) {
+        if (elapsed_s() >= TIMEOUT_S) {
+            pf_mtmd_input_chunks_free(chunks);
+            LOGE("视觉决策超时（%lds）在图像编码阶段，中断", elapsed_s());
+            return env->NewStringUTF("__ERR_TIMEOUT__");
+        }
+        const mtmd_input_chunk * chunk = pf_mtmd_input_chunks_get(chunks, i);
+        bool logits_last = (i == n_chunks - 1);
+        llama_pos new_n_past = n_past;
+        int32_t r = pf_mtmd_helper_eval_chunk_single(vm->mctx, vm->lctx, chunk, n_past, 0, 512, logits_last, &new_n_past);
+        if (r != 0) {
+            pf_mtmd_input_chunks_free(chunks);
+            return env->NewStringUTF("__ERR_EVAL__");
+        }
+        n_past = new_n_past;
+    }
+    pf_mtmd_input_chunks_free(chunks);
+
+    // 采样链：GBNF grammar（约束为意图 JSON）+ greedy（确定性、零温度）
+    llama_sampler_chain_params sp = pf_llama_sampler_chain_default_params();
+    sp.no_perf = true;
+    struct llama_sampler * smpl = pf_llama_sampler_chain_init(sp);
+    if (!grammar_text.empty()) {
+        struct llama_sampler * g = pf_llama_sampler_init_grammar(vm->vocab, grammar_text.c_str(), "root");
+        if (g) pf_llama_sampler_chain_add(smpl, g);
+    }
+    pf_llama_sampler_chain_add(smpl, pf_llama_sampler_init_greedy());
+
+    const int n_max = maxTokens > 0 ? (maxTokens < 256 ? maxTokens : 256) : 128;
+    std::vector<llama_token> gen_tokens;
+    gen_tokens.reserve((size_t) n_max);
+
+    llama_batch batch = pf_llama_batch_init(1, 0, 1);
+    for (int i = 0; i < n_max; i++) {
+        if (elapsed_s() >= TIMEOUT_S) {
+            LOGE("视觉决策超时（%lds）在生成阶段，中断", elapsed_s());
+            pf_llama_batch_free(batch);
+            pf_llama_sampler_free(smpl);
+            return env->NewStringUTF("__ERR_TIMEOUT__");
+        }
+        llama_token id = pf_llama_sampler_sample(smpl, vm->lctx, -1);
+        if (pf_llama_vocab_is_eog(vm->vocab, id)) break;
+        gen_tokens.push_back(id);
+        if (i + 1 >= n_max) break;
+        batch.n_tokens = 1;
+        batch.token[0] = id;
+        batch.pos[0] = n_past++;
+        batch.n_seq_id[0] = 1;
+        batch.seq_id[0][0] = 0;
+        batch.logits[0] = 1;
+        if (pf_llama_decode(vm->lctx, batch)) break;
+    }
+    pf_llama_batch_free(batch);
+    pf_llama_sampler_free(smpl);
+
+    std::string out = detokenize(vm->vocab, gen_tokens);
     return env->NewStringUTF(out.c_str());
 }

@@ -92,6 +92,8 @@ data class AgentAction(
      * AlarmClock 意图本身只能按 HH:mm 排"下一次"，不带日期就会被排到今天。
      */
     val alarmAtMillis: Long? = null,
+    /** annotate：标注形状 circle|arrow|text（缺省 circle） */
+    val shape: String? = null,
 ) {
     /**
      * 动作**作用对象的标签**：危险词确认门与幂等键的唯一取数口径。
@@ -182,6 +184,9 @@ object ActionType {
 
     /** 调用 MCP 技能（不操作设备，直接向 MCP 服务器发 JSON-RPC 请求） */
     const val MCP_CALL = "mcp_call"
+
+    /** 屏幕标注：用全屏浮层在目标控件上画圈/箭头/文字（纯视觉提示，不点击、不拦截触摸） */
+    const val ANNOTATE = "annotate"
 
     /** 深链/协议直达页面（uri=链接或 scheme），直接调出目标应用页面 */
     const val OPEN = "open"

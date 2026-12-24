@@ -2,6 +2,8 @@ package com.phoneagent.ui
 
 import com.phoneagent.data.prefs.TabPrefsCodec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -22,7 +24,7 @@ class MainTabsTest {
     @Test
     fun `默认配置产出全部Tab且顺序一致`() {
         assertEquals(allIds, idsOf(allIds, allIds))
-        assertEquals(listOf("home", "chat", "agent", "memory", "settings"), idsOf(allIds, allIds))
+        assertEquals(listOf("home", "chat", "agent", "roam", "memory", "settings"), idsOf(allIds, allIds))
     }
 
     @Test
@@ -31,8 +33,8 @@ class MainTabsTest {
             order = listOf("home", "bogus_tab", "agent", "settings"),
             visible = allIds,
         )
-        // bogus 滤掉；order 里没有的 chat/memory 按默认顺序追加在尾部
-        assertEquals(listOf("home", "agent", "settings", "chat", "memory"), result)
+        // bogus 滤掉；order 里没有的 chat/roam/memory 按默认顺序追加在尾部
+        assertEquals(listOf("home", "agent", "settings", "chat", "roam", "memory"), result)
     }
 
     @Test
@@ -41,7 +43,7 @@ class MainTabsTest {
             order = listOf("home", "chat", "chat", "agent"),
             visible = allIds,
         )
-        assertEquals(listOf("home", "chat", "agent", "memory", "settings"), result)
+        assertEquals(listOf("home", "chat", "agent", "roam", "memory", "settings"), result)
     }
 
     @Test
@@ -52,8 +54,17 @@ class MainTabsTest {
     }
 
     @Test
-    fun `空输入只保留钉住Tab`() {
-        assertEquals(listOf("home", "settings"), idsOf(order = emptyList(), visible = emptyList()))
+    fun `空输入保留钉住Tab与首次出现的漫游Tab`() {
+        // 老配置的 visible/order 都没有 roam：视作新 Tab 首次出现，默认可见
+        assertEquals(listOf("home", "roam", "settings"), idsOf(order = emptyList(), visible = emptyList()))
+    }
+
+    @Test
+    fun `老配置默认可见漫游Tab且用户隐藏后生效`() {
+        val legacy = listOf("home", "chat", "agent", "memory", "settings")
+        assertTrue(MainTabs.ROAM in idsOf(legacy, legacy))
+        // order 里一旦写入 roam（用户在设置页调整过顺序），隐藏选择就按普通 Tab 生效
+        assertFalse(MainTabs.ROAM in idsOf(legacy + MainTabs.ROAM, legacy))
     }
 
     @Test

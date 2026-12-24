@@ -29,6 +29,13 @@ internal object EngineLimits {
     /** 单步云端决策看门狗（文档 v2.2 5.5）：超过则视为云端卡住，本步改为等待、下一轮重试，避免长线任务卡死 */
     internal const val WATCHDOG_DECIDE_MS = 45_000L
 
+    /**
+     * 审核者 AI 复核看门狗（性能）：审核是「增强置信」而非放行前置，超时按放行执行者意图降级。
+     * 与主决策分开取值：主决策超时要重试整步，45s 尚可接受；审核挂起只会白等，
+     * 收紧到 15s 既覆盖正常复核耗时，又不让一次网关保活把单步拖到 45s。
+     */
+    internal const val WATCHDOG_REVIEW_MS = 15_000L
+
     /** 单步视觉分析看门狗：云端视觉（OkHttp 读超时 120s）与端侧 3B（单次 20s）都可能长时间阻塞，
      *  没有它界面会一直停在“观察屏幕”（视觉分析发生在决策状态切换之前），看起来像卡死 */
     internal const val WATCHDOG_VISION_MS = 25_000L
@@ -78,6 +85,15 @@ internal object EngineLimits {
     internal const val MAX_EXECUTION_HISTORY = 400
     /** 对话历史（决策 prompt）最多保留条数：长线任务每步决策都 append，需上限防内存膨胀 */
     internal const val MAX_CONVERSATION = 200
+
+    /**
+     * 决策上下文窗口保留的最近执行反馈步数（P1 性能，见 ContextWindow）。
+     *
+     * 一步的起点 = 一条以「执行了 」开头的 user 回注消息（ExecutionPhase 固定格式）。
+     * 超过窗口的旧步骤在拼请求时整步丢弃，更早的进度由「本任务已执行的操作」时间线与任务记忆承载。
+     * 取 8：足够覆盖「刚点错想退回」的短程回溯，又不让 20 步以上的长任务反馈历史线性膨胀。
+     */
+    internal const val HISTORY_KEEP_STEPS = 8
 
     /** 阶段切分粒度：每 [STAGE_SIZE] 步为一个阶段（文档 v2.2 5.1） */
     internal const val STAGE_SIZE = 6

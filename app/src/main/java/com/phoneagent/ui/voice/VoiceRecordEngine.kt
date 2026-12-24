@@ -64,10 +64,22 @@ interface VoiceRecordEngine {
     val level: StateFlow<Float>
     val finalText: StateFlow<String?>
     val error: StateFlow<String?>
+    /**
+     * R5：边说边出的部分识别文本（用于在用户说完前预取观察帧/预热模型）。
+     * 云端 ASR 走整段上传没有 partial，默认实现恒为 null，不强制各引擎改造。
+     */
+    val partialText: StateFlow<String?> get() = EMPTY_PARTIAL
     fun start(): Boolean
     fun stop(): VoiceCapture?
     fun cancel()
 }
+
+/** 没有 partial 能力的引擎共用的空流（恒 null，无状态可写） */
+private val EMPTY_PARTIAL = MutableStateFlow<String?>(null)
+
+/** 演示引擎的播报节奏（毫秒）：先出半句触发 partial 预取，再出完整识别文本 */
+private const val FAKE_PARTIAL_DELAY_MS = 250L
+private const val FAKE_FINAL_DELAY_MS = 350L
 
 /**
  * 演示引擎：模拟音量起伏（正弦叠加），600ms 后产出一条假识别文本。
@@ -84,12 +96,16 @@ class FakeVoiceEngine : VoiceRecordEngine {
     private val _error = MutableStateFlow<String?>(null)
     override val error: StateFlow<String?> = _error
 
+    private val _partialText = MutableStateFlow<String?>(null)
+    override val partialText: StateFlow<String?> = _partialText
+
     private var scope: CoroutineScope? = null
     private var startAt = 0L
 
     override fun start(): Boolean {
         startAt = SystemClock.elapsedRealtime()
         _finalText.value = null
+        _partialText.value = null
         val s = CoroutineScope(Dispatchers.Default + Job())
         scope = s
         s.launch {
@@ -104,7 +120,10 @@ class FakeVoiceEngine : VoiceRecordEngine {
             }
         }
         s.launch {
-            delay(600)
+            // 演示 partial 预取：先给半句，再给最终文本
+            delay(FAKE_PARTIAL_DELAY_MS)
+            _partialText.value = "帮我设一个明天"
+            delay(FAKE_FINAL_DELAY_MS)
             _finalText.value = "帮我设一个明早七点的闹钟"
         }
         return true
@@ -124,6 +143,7 @@ class FakeVoiceEngine : VoiceRecordEngine {
         scope?.cancel()
         scope = null
         _level.value = 0f
+        _partialText.value = null
     }
 }
 
@@ -144,6 +164,9 @@ class SpeechRecognizerEngine(private val context: Context) : VoiceRecordEngine {
 
     private val _error = MutableStateFlow<String?>(null)
     override val error: StateFlow<String?> = _error
+
+    private val _partialText = MutableStateFlow<String?>(null)
+    override val partialText: StateFlow<String?> = _partialText
 
     // recognizer 复用单例：每次 start 都新建会导致部分 ROM 泄漏/拒绝服务
     private var recognizer: SpeechRecognizer? = null
@@ -177,9 +200,12 @@ class SpeechRecognizerEngine(private val context: Context) : VoiceRecordEngine {
         override fun onPartialResults(partialResults: Bundle?) {
             if (cancelled) return
             // 记录最后一次部分识别：最终结果为空时兜底
-            lastPartial = partialResults
+            val text = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
+            lastPartial = text
+            // R5：部分识别同步外发，供预取（高置信前缀触发观察帧/模型预热）
+            if (!text.isNullOrBlank()) _partialText.value = text
         }
 
         override fun onResults(results: Bundle) {
@@ -194,12 +220,14 @@ class SpeechRecognizerEngine(private val context: Context) : VoiceRecordEngine {
             } else {
                 _finalText.value = text
             }
+            _partialText.value = null
             _level.value = 0f
         }
 
         override fun onError(error: Int) {
             if (cancelled) return
             _error.value = errorMessage(error)
+            _partialText.value = null
             _level.value = 0f
         }
 
@@ -218,6 +246,7 @@ class SpeechRecognizerEngine(private val context: Context) : VoiceRecordEngine {
         cancelled = false
         _finalText.value = null
         _error.value = null
+        _partialText.value = null
         lastPartial = null
         _level.value = 0f
         lastRmsAt = SystemClock.elapsedRealtime()
@@ -258,6 +287,7 @@ class SpeechRecognizerEngine(private val context: Context) : VoiceRecordEngine {
         cancelled = true
         fallbackJob?.cancel()
         recognizer?.cancel()
+        _partialText.value = null
         _level.value = 0f
     }
 

@@ -108,6 +108,11 @@ internal class TelemetryRecorder(
         )
     }
 
+    /** P0 仪表：记录单步耗时结构化埋点（每步一条，随调试记录持久化与导出） */
+    fun recordStepTiming(timing: com.phoneagent.device.vision.StepTiming) {
+        store.appendTiming(timing)
+    }
+
     /**
      * 观测性埋点：失败按交付状态分开计数。
      *
@@ -303,7 +308,7 @@ internal class TelemetryRecorder(
         runCatching {
             com.phoneagent.data.store.DebugRecordsStore.save(
                 appContext, store.logs.value, store.traces.value, store.executionHistory.value, store.conversation.value,
-                store.taskSessions.value,
+                store.taskSessions.value, store.timings.value,
             )
         }
     }
@@ -323,6 +328,7 @@ internal class TelemetryRecorder(
                 // 直接覆盖会把启动后刚产生的日志/轨迹冲掉
                 store.logs.update { cur -> mergeCapped(p.logs, cur, MAX_LOGS) }
                 store.traces.update { cur -> mergeCapped(p.traces, cur, MAX_TRACES) }
+                store.timings.update { cur -> mergeCapped(p.timings, cur, MAX_TRACES) }
                 store.executionHistory.update { cur -> mergeCapped(p.history, cur, MAX_EXECUTION_HISTORY) }
                 store.conversation.update { cur -> mergeCapped(p.conversation, cur, MAX_CONVERSATION) }
                 // 存档里还挂着「进行中」的，说明上次是没走完收尾就被杀进程了，回载时直接判为已中断，

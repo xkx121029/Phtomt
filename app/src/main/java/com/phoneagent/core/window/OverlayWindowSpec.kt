@@ -21,6 +21,9 @@ import android.view.WindowManager
  * 穿透触摸，组合值超过系统上限（默认 0.8）时用户点击/滑动会被整条丢弃，而 Agent 的无障碍手势
  * 不经过这道判定——表现为"只剩 AI 能操作手机"。任务期间最多三层同时在场，
  * 每层取 [PASSIVE_ALPHA]（0.4）时组合值 = 1 - 0.6³ ≈ 0.784，仍在阈值之下。
+ * 屏幕标注（[com.phoneagent.overlay.AnnotateOverlayService]）同样占用一层额度，
+ * 因此它显示期间由 [com.phoneagent.overlay.AndroidOverlayPort] 让页面标记层让位，
+ * 保证任意时刻同时在场不超过三层；新增覆盖层时必须先算清这笔不透明度账。
  */
 object OverlayWindowSpec {
 

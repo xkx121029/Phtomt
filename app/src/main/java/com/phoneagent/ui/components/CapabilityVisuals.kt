@@ -82,6 +82,7 @@ object CapabilityVisuals {
         IntentType.SAY to AppIcons.Message,
         IntentType.SHOW_AGENT to AppIcons.SmartToy,
         IntentType.SEE to AppIcons.Preview,
+        IntentType.ANNOTATE to AppIcons.Edit,
         IntentType.ASSISTANT to AppIcons.Mic,
         IntentType.FETCH to AppIcons.Globe,
 

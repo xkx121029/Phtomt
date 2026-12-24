@@ -212,4 +212,14 @@ class AfterObservationPolicyTest {
         assertEquals(2, stats.counts().first)
         assertNotNull(summary)
     }
+
+    @Test
+    fun `观察总线序号前进才算动作后页面又变了`() {
+        val snap = snapshot("com.example.app", element(0, "返回", clickable = true))
+        val captured = after(snap).copy(busSeq = 5L)
+        assertFalse("序号不变不算变化", AfterObservationPolicy.changedSince(captured, 5L))
+        assertTrue("序号前进说明页面又变了", AfterObservationPolicy.changedSince(captured, 6L))
+        assertFalse("总线未启用不算变化", AfterObservationPolicy.changedSince(after(snap), 6L))
+        assertFalse("当前序号缺失不算变化", AfterObservationPolicy.changedSince(captured, -1L))
+    }
 }

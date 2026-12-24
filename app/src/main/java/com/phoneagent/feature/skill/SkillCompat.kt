@@ -172,6 +172,7 @@ object SkillCompat {
             filter = if (given("filter")) fromArgs.filter else intent.filter,
             command = if (given("command")) fromArgs.command else intent.command,
             endpoint = if (given("endpoint")) fromArgs.endpoint else intent.endpoint,
+            shape = if (given("shape")) fromArgs.shape else intent.shape,
         )
     }
 
@@ -247,6 +248,12 @@ object SkillCompat {
             )
             IntentType.SAY -> agent.copy(text = args["text"])
             IntentType.SHOW_AGENT -> agent.copy(text = args["text"], summary = args["summary"])
+            // 屏幕标注：目标控件 + 形状 + 标注文字 + 显示时长
+            IntentType.ANNOTATE -> agent.copy(
+                shape = args["shape"]?.takeIf { it.isNotBlank() },
+                text = args["text"]?.takeIf { it.isNotBlank() },
+                durationMs = args["duration_ms"]?.toLongOrNull(),
+            )
             IntentType.FETCH -> agent.copy(uri = args["uri"])
             // 内置浏览器：打开网址 / 抓正文 / 点元素 / 填表单 / 滚动 / 后退
             IntentType.BROWSE_OPEN -> agent.copy(uri = args["uri"])

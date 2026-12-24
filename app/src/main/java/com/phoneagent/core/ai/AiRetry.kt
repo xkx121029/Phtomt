@@ -2,6 +2,7 @@
 @file:Suppress("MagicNumber")
 package com.phoneagent.core.ai
 
+import com.phoneagent.core.cancel.CancelBus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -99,6 +100,7 @@ internal class AiTransport(private val client: OkHttpClient, private val json: J
     @Suppress(
         "CyclomaticComplexMethod",
         "InstanceOfCheckForException",
+        "LongMethod",
         "LoopWithTooManyJumpStatements",
         "NestedBlockDepth",
         "TooGenericExceptionCaught",
@@ -106,16 +108,24 @@ internal class AiTransport(private val client: OkHttpClient, private val json: J
     internal suspend fun executeWithRetry(request: Request, extractText: ((String) -> String?)? = null): String {
         var status = -1
         var lastErr: String? = null
+        // R5 统一抢占：调用发起时记下取消代次，被叫停后不再重试/退避
+        val cancelEpoch = CancelBus.currentEpoch()
         for (attempt in 0 until AiRetryPolicy.MAX_RETRIES) {
+            checkCancelled(cancelEpoch)
             if (attempt > 0) {
                 val waitMs = AiRetryPolicy.backoffDelayMs(status, attempt) ?: break
                 delay(waitMs)
+                checkCancelled(cancelEpoch)
             }
             try {
                 var failed = false
                 val call = client.newCall(request)
                 // 协程取消时同步取消 OkHttp 请求；请求结束后反注册回调
                 val handle = coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
+                // R5：统一取消通道同样立即取消在途请求
+                val cancelHandle = CancelBus.addOnCancelListener { call.cancel() }
+                // 补上「记代次 → 注册监听」之间的竞态窗口
+                if (CancelBus.isCancelledSince(cancelEpoch)) call.cancel()
                 try {
                     call.execute().use { resp ->
                         status = resp.code
@@ -149,8 +159,10 @@ internal class AiTransport(private val client: OkHttpClient, private val json: J
                         failed = true
                     }
                 } finally {
+                    cancelHandle.close()
                     handle?.dispose()
                 }
+                checkCancelled(cancelEpoch)
                 if (failed) {
                     // 401/403/404 属鉴权/地址错误，重试不会变好，直接失败
                     if (status == 401 || status == 403 || status == 404) break
@@ -160,10 +172,16 @@ internal class AiTransport(private val client: OkHttpClient, private val json: J
             } catch (e: Exception) {
                 // 协程取消必须向上传播，不能被当成普通失败吞掉
                 if (e is CancellationException) throw e
+                checkCancelled(cancelEpoch)
                 status = -1
                 lastErr = e.message
             }
         }
         error(lastErr ?: "AI 未返回内容")
+    }
+
+    /** R5：本轮请求已被统一取消通道叫停时立即抛出，走协程取消路径终止重试 */
+    private fun checkCancelled(cancelEpoch: Long) {
+        if (CancelBus.isCancelledSince(cancelEpoch)) throw CancellationException("用户已取消")
     }
 }

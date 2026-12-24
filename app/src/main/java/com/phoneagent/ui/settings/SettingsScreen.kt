@@ -533,6 +533,7 @@ class SettingsState(initial: AppSettings.Settings) {
     var visionMode by mutableStateOf(initial.visionMode)
     var enableExternalVision by mutableStateOf(initial.enableExternalVision)
     var smartVisionRoute by mutableStateOf(initial.smartVisionRoute)
+    var enableOnDeviceVisionDecision by mutableStateOf(initial.enableOnDeviceVisionDecision)
     var enableChain by mutableStateOf(initial.enableChain)
     var chainOrder by mutableStateOf(initial.chainOrder)
     var edgeInsetTop by mutableIntStateOf(initial.edgeInsetTop)
@@ -620,6 +621,7 @@ class SettingsState(initial: AppSettings.Settings) {
         // 这两项 toSettings() 里有、applyFrom 原先漏了，导致保存后开关编辑态不回填
         enableExternalVision = s.enableExternalVision
         smartVisionRoute = s.smartVisionRoute
+        enableOnDeviceVisionDecision = s.enableOnDeviceVisionDecision
         enableChain = s.enableChain
         chainOrder = s.chainOrder
         edgeInsetTop = s.edgeInsetTop
@@ -719,6 +721,7 @@ class SettingsState(initial: AppSettings.Settings) {
         visionMode = visionMode,
         enableExternalVision = enableExternalVision,
         smartVisionRoute = smartVisionRoute,
+        enableOnDeviceVisionDecision = enableOnDeviceVisionDecision,
         enableChain = enableChain,
         chainOrder = chainOrder,
         edgeInsetTop = edgeInsetTop,

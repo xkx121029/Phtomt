@@ -3,6 +3,7 @@
 package com.phoneagent.core.ai
 
 import android.graphics.Bitmap
+import com.phoneagent.core.cancel.CancelBus
 import com.phoneagent.core.log.AppLog
 import com.phoneagent.domain.model.AgentIntent
 import kotlinx.coroutines.CancellationException
@@ -86,6 +87,14 @@ class AiClient(
     }
 
     /**
+     * 截图编码预取：把 base64 编码提前到后台线程，与决策准备并行。
+     * 只影响耗时，不影响请求内容；未预取/预取失败时 [chatForAction] 仍会按原路径编码。
+     */
+    suspend fun prefetchImage(bitmap: Bitmap) {
+        images.prefetch(bitmap)
+    }
+
+    /**
      * 决策调用：流式生成，边生成边通过 [onDelta] 回调增量内容（用于悬浮窗/通知实时展示 AI 思考）。
      *
      * 流式不强制 response_format（避免 stream+json 兼容问题），完整正文累积后用 [parseAgentIntent] 解析；
@@ -126,6 +135,8 @@ class AiClient(
         runCatching<AiDecision> {
             DecisionStreamStats.onCall()
             val startNano = System.nanoTime()
+            // R5 统一抢占：本轮请求发起时记下取消代次，请求过程中由 CancelBus 判断是否已被叫停
+            val cancelEpoch = CancelBus.currentEpoch()
             // 若携带截图，把图片拼到末尾消息（主模型决策一般文本即可，这里保留能力）
             val finalMessages = if (screenshot != null) {
                 val imagePart = ContentPart(type = "image_url", image_url = ImageUrl(images.base64Image(screenshot)))
@@ -176,7 +187,9 @@ class AiClient(
             var earlyAction: AgentIntent? = null
             // 提前结束时复用这个已闭合对象，别再对整段正文做一次 toString 复制
             var earlyContent: String? = null
-            val shouldStopStream: () -> Boolean = {
+            val shouldStopStream: () -> Boolean = stop@{
+                // R5：抢占信号优先于模型输出流——收到取消立即停止消费，不再等 JSON 闭合
+                if (CancelBus.isCancelledSince(cancelEpoch)) return@stop true
                 if (earlyAction == null) {
                     val closed = incremental.nextObject(full)
                     if (closed != null) {
@@ -184,6 +197,16 @@ class AiClient(
                         // 解析不出来就继续等完整正文，交给下面的纠错重发判定，行为与原来一致
                         earlyContent = closed
                         earlyAction = intents.parseAgentIntentOrNull(closed)
+                    } else {
+                        // R3 早解析触发点前移：整段 JSON 尚未闭合，但 intent 与必需字段已齐
+                        // （如 tap 的 target 已完整）即拼接局部对象解析并停止消费，不等尾部的
+                        // reasoning/expected/confidence 与流关闭
+                        PartialIntentParser.tryBuild(full)?.let { partial ->
+                            intents.parseAgentIntentOrNull(partial, allowRepair = false)?.let { parsed ->
+                                earlyContent = partial
+                                earlyAction = parsed
+                            }
+                        }
                     }
                 }
                 // DSML 文本工具调用不走 JSON 扫描：等 invoke 闭合后再早停，避免半截参数被执行。
@@ -198,6 +221,7 @@ class AiClient(
             }
             loop@ while (true) {
                 for (attempt in 0 until AiRetryPolicy.MAX_RETRIES) {
+                    if (CancelBus.isCancelledSince(cancelEpoch)) throw CancellationException("用户已取消")
                     if (attempt > 0) {
                         // 先算退避时长：算不出来说明已到上限，这一轮不再重试，也就不该先回调"重试中"
                         val waitMs = AiRetryPolicy.backoffDelayMs(status, attempt) ?: break
@@ -218,6 +242,10 @@ class AiClient(
                         val call = client.newCall(request)
                         // 协程取消（任务停止/页面关闭）时同步取消 OkHttp 请求；请求结束后反注册回调
                         val handle = coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
+                        // R5：统一取消通道（触屏停止/悬浮窗/语音喊停）同样立即取消在途请求
+                        val cancelHandle = CancelBus.addOnCancelListener { call.cancel() }
+                        // 补上「记代次 → 注册监听」之间的竞态窗口：若取消已经发生，立刻取消本次调用
+                        if (CancelBus.isCancelledSince(cancelEpoch)) call.cancel()
                         try {
                             call.execute().use { resp ->
                                 status = resp.code
@@ -239,8 +267,11 @@ class AiClient(
                                 }
                             }
                         } finally {
+                            cancelHandle.close()
                             handle?.dispose()
                         }
+                        // R5：被取消通道叫停时立即终止本轮（不再走空正文回退/错误重试/JSON 纠错重发）
+                        if (CancelBus.isCancelledSince(cancelEpoch)) throw CancellationException("用户已取消")
                         if (streamFailed) {
                             // 401/403/404 属鉴权/地址错误，重试不会变好，直接失败
                             // （对齐能力探测链路 probeBlocker 的"整体失败"口径）
@@ -274,12 +305,15 @@ class AiClient(
                             )
                             DecisionStreamStats.onEarlyStop()
                             AppLog.i("AiClient", DecisionStreamStats.summaryText())
+                            val earlyFirstTokenMs =
+                                if (firstDeltaSeen) (firstDeltaNano - attemptStartNano) / 1_000_000 else -1
                             return@runCatching AiDecision(
                                 action = early,
                                 promptTokens = lastUsage?.promptTokens ?: 0,
                                 completionTokens = lastUsage?.completionTokens ?: 0,
                                 totalTokens = lastUsage?.totalTokens ?: 0,
                                 elapsedMs = (nowNano - startNano) / 1_000_000,
+                                firstTokenMs = earlyFirstTokenMs,
                                 rawContent = raw,
                                 thinking = sawReasoning,
                             )
@@ -304,14 +338,16 @@ class AiClient(
                             }
                             @Suppress("MaxLineLength")
                             val fbContent = transport.executeWithRetry(fallbackRequest, adapter?.let { a -> a::extractText })
+                            val fbParsed = intents.parseAgentIntentOrNull(fbContent)
                             return@runCatching AiDecision(
-                                action = intents.parseAgentIntent(fbContent),
+                                action = fbParsed ?: intents.parseAgentIntent(fbContent),
                                 promptTokens = 0,
                                 completionTokens = 0,
                                 totalTokens = 0,
                                 elapsedMs = (System.nanoTime() - startNano) / 1_000_000,
                                 rawContent = fbContent,
                                 thinking = false,
+                                parseFailed = fbParsed == null,
                             )
                         }
                         // 只在拿到正文后记账：空正文会走下面的非流式回退，不参与首 token 统计
@@ -355,12 +391,16 @@ class AiClient(
                             completionTokens = lastUsage?.completionTokens ?: 0,
                             totalTokens = lastUsage?.totalTokens ?: 0,
                             elapsedMs = (System.nanoTime() - startNano) / 1_000_000,
+                            firstTokenMs = if (firstDeltaSeen) (firstDeltaNano - attemptStartNano) / 1_000_000 else -1,
                             rawContent = content,
                             thinking = sawReasoning,
+                            // 「模型输出无法解析」的 give_up 与网络异常重试分开统计
+                            parseFailed = action == null,
                         )
                     } catch (e: Exception) {
                         // 协程取消必须穿透重试循环向上传播，不能被当成普通失败吞掉
                         if (e is CancellationException) throw e
+                        if (CancelBus.isCancelledSince(cancelEpoch)) throw CancellationException("用户已取消")
                         status = -1
                         lastErr = e.message
                     }
@@ -607,6 +647,8 @@ class AiClient(
             val full = StringBuilder()
             var status = -1
             var lastErr: String? = null
+            // R5 统一抢占：本轮请求发起时记下取消代次，请求过程中由 CancelBus 判断是否已被叫停
+            val cancelEpoch = CancelBus.currentEpoch()
             // 首 token 计时（与决策链路同一口径）：规划慢时区分"等首字"与"生成"
             var attemptStartNano = 0L
             var firstDeltaNano = 0L
@@ -619,6 +661,7 @@ class AiClient(
                 onDelta(delta)
             }
             for (attempt in 0 until AiRetryPolicy.MAX_RETRIES) {
+                if (CancelBus.isCancelledSince(cancelEpoch)) throw CancellationException("用户已取消")
                 if (attempt > 0) {
                     // 与 chatForAction 同一口径：先算退避，算不出来说明已到上限，不再回调"重试中"
                     val waitMs = AiRetryPolicy.backoffDelayMs(status, attempt) ?: break
@@ -635,6 +678,10 @@ class AiClient(
                     val call = client.newCall(request)
                     // 协程取消（任务停止/页面关闭）时同步取消 OkHttp 请求；请求结束后反注册回调
                     val handle = coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
+                    // R5：统一取消通道同样立即取消在途请求（规划协程被叫停时不等流自然结束）
+                    val cancelHandle = CancelBus.addOnCancelListener { call.cancel() }
+                    // 补上「记代次 → 注册监听」之间的竞态窗口
+                    if (CancelBus.isCancelledSince(cancelEpoch)) call.cancel()
                     try {
                         call.execute().use { resp ->
                             status = resp.code
@@ -650,8 +697,11 @@ class AiClient(
                             }
                         }
                     } finally {
+                        cancelHandle.close()
                         handle?.dispose()
                     }
+                    // R5：被取消通道叫停时立即终止本轮，不把半截正文当成功结果返回
+                    if (CancelBus.isCancelledSince(cancelEpoch)) throw CancellationException("用户已取消")
                     if (streamFailed) {
                         // 401/403/404 属鉴权/地址错误，重试不会变好，直接失败
                         // （对齐能力探测链路 probeBlocker 的"整体失败"口径）
@@ -664,6 +714,7 @@ class AiClient(
                 } catch (e: Exception) {
                     // 协程取消必须穿透重试循环向上传播，不能被当成普通失败吞掉
                     if (e is CancellationException) throw e
+                    if (CancelBus.isCancelledSince(cancelEpoch)) throw CancellationException("用户已取消")
                     status = -1
                     lastErr = e.message
                 }

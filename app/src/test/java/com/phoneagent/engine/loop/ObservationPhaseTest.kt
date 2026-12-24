@@ -10,7 +10,9 @@ import com.phoneagent.engine.perception.AnnotatedPage
 import com.phoneagent.engine.runtime.LoopGuard
 import com.phoneagent.engine.runtime.StepObserver
 import com.phoneagent.engine.runtime.EngineLimits.MAX_SENSITIVE_TAKEOVERS
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -162,6 +164,45 @@ class ObservationPhaseTest {
         val s = session().also { it.a11ySeenAlive = true }
         val outcome = p.run(s)
         assertEquals(StepOutcome.Continue, outcome)
+    }
+
+    @Test
+    fun `完整观察时读屏与截图并行预取`() = runTest {
+        val captureStarted = CompletableDeferred<Unit>()
+        val readSawCapture = CompletableDeferred<Boolean>()
+        val snapshot = ScreenSnapshot(
+            packageName = "com.example",
+            screenWidth = 1080,
+            screenHeight = 1920,
+            elements = listOf(element(0, "首页")),
+        )
+        val observer = StepObserver(
+            capture = { captureStarted.complete(Unit); null },
+            log = { _, _ -> },
+            treeStats = { null },
+        )
+        val hooks = FakeHooks()
+        val p = ObservationPhase(
+            readScreen = {
+                // 读屏期间截图应已并发启动：等它一下，等不到说明还是串行
+                val started = withTimeoutOrNull(500) { captureStarted.await() } != null
+                readSawCapture.complete(started)
+                snapshot
+            },
+            observer = observer,
+            loopGuard = LoopGuard(),
+            a11yOnline = { true },
+            clickPoint = { _, _ -> },
+            virtualDisplayActive = { false },
+            onPageObserved = { _, _ -> null },
+            pageMemoryHintFor = { _, _ -> "" },
+            updatePageMarks = { },
+            bumpSensitiveTakeover = { 1 },
+            hooks = hooks.hooks,
+            shouldPrefetchShot = { true },
+        )
+        p.run(session())
+        assertTrue("读屏期间截图应已并发启动", readSawCapture.await())
     }
 
     @Test
