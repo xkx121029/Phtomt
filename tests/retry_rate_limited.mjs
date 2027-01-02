@@ -2,7 +2,12 @@
  * 重试被限流的测试用例（顺序执行，间隔2秒）
  */
 const API_BASE = 'https://api.agnes-ai.cn/v1';
-const API_KEY = 'sk-YE66lIC0LsqN20JO52yWYC7j9WCVBE9BFvRTA7ianpVFo9pq';
+// 密钥不入库：运行前设置环境变量 AGNES_API_KEY
+const API_KEY = process.env.AGNES_API_KEY;
+if (!API_KEY) {
+  console.error('缺少环境变量 AGNES_API_KEY：请先设置后再运行本测试');
+  process.exit(1);
+}
 const MODEL = 'agnes-2.5-flash';
 
 async function callAgnes(messages, temperature = 0.1) {

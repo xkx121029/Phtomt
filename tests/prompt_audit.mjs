@@ -18,7 +18,12 @@ const ROOT = join(__dirname, '..');
 const DUMP_DIR = join(ROOT, 'app', 'build', 'prompt_dump');
 const OUT_DIR = join(ROOT, 'app', 'build', 'prompt_audit');
 
-const API_KEY = process.env.AGNES_API_KEY || 'sk-YE66lIC0LsqN20JO52yWYC7j9WCVBE9BFvRTA7ianpVFo9pq';
+// 密钥不入库：运行前设置环境变量 AGNES_API_KEY
+const API_KEY = process.env.AGNES_API_KEY;
+if (!API_KEY) {
+  console.error('缺少环境变量 AGNES_API_KEY：请先设置后再运行本测试');
+  process.exit(1);
+}
 const BASE_URL = process.env.AGNES_BASE_URL || 'https://api.agnes-ai.cn/v1';
 const MODEL = process.env.AGNES_MODEL || 'agnes-2.5-flash';
 

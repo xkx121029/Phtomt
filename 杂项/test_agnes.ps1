@@ -16,7 +16,12 @@ You are Phantom, an Android automation agent being regression-tested.
 You may output a JSON ARRAY [a, b] of up to 2 actions ONLY when: page source is accessibility AND the first action will NOT navigate away. NEVER use an array for screenshot source or when the first action navigates.
 '@
 
-$apiKey = "sk-YE66lIC0LsqN20JO52yWYC7j9WCVBE9BFvRTA7ianpVFo9pq"
+# 密钥不入库：运行前设置环境变量 AGNES_API_KEY
+$apiKey = $env:AGNES_API_KEY
+if (-not $apiKey) {
+    Write-Error "缺少环境变量 AGNES_API_KEY：请先设置后再运行本脚本"
+    exit 1
+}
 $uri = "https://api.agnes-ai.cn/v1/chat/completions"
 
 $cases = @(
