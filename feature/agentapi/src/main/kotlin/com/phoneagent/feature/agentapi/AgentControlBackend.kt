@@ -24,6 +24,13 @@ data class BackendSnapshot(
     val message: String = "",
     val stepCount: Int = 0,
     val outcome: BackendOutcome? = null,
+    /**
+     * 最近一次引擎状态变化被观测到的时刻（毫秒）。
+     *
+     * 用于判断 phase = error 的快照是不是「本次任务提交之后才产生的」——上一轮残留的
+     * ERROR 状态不能拿来误判同文本的新任务。0 表示实现方未提供（不做时间校验）。
+     */
+    val stateChangedAt: Long = 0L,
 )
 
 /**

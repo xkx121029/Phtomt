@@ -87,7 +87,7 @@ curl http://127.0.0.1:18765/health
 ### `GET /v1/tasks/{taskId}/events`
 
 SSE（`text/event-stream`）事件流：先回放历史，再实时推送，任务进入终态后关闭连接。
-支持 `?after=<seq>` 断点续读。每条事件：
+支持 `?after=<seq>` 断点续读（`after` 已追平终态时立即关闭连接）。每条事件：
 
 ```
 event: task.progress
@@ -201,13 +201,22 @@ proxy 模式把桌面 `127.0.0.1:<port>` 的请求原样转发到手机端（含
 | `.../ControlApiRouter.kt` | `/v1/*` 控制 API |
 | `.../AcpModels.kt` / `AcpEvents.kt` / `AcpRunParser.kt` / `AcpRunHandler.kt` / `AcpRouter.kt` | ACP 0.2.0 模型、事件映射、run 端点 |
 | `.../AgentApiRouter.kt` | 统一鉴权与路由分发 |
-| `app/.../feature/agentapi/EngineControlBackend.kt` | 适配 `AgentEngine`（只读 `state` / `lastOutcome`） |
+| `app/.../feature/agentapi/EngineControlBackend.kt` | 适配 `AgentEngine`（只读 `state` / `lastOutcome` / `lastChatCompletion`） |
 | `app/.../feature/agentapi/AgentApiHost.kt` | token 持久化、启动/停止、端口 |
 | `bridge/agent-bridge.mjs` | 桌面桥接（proxy / mock） |
 
 ## 6. 已知边界
 
-- 引擎是单任务模型：同一时刻只执行一个任务，其余在 `TaskHub` 排队；任务归属依赖引擎快照里的 `task` 原文匹配。
-- 取消正在执行的任务走 `AgentEngine.stop()`：若引擎恰好在任务启动前就被取消，引擎内部残留队列项可能在下次提交时被执行（引擎既有行为，最小实现未改）。
-- 只有 `state` / `lastOutcome` 两个公开状态流被读取，没有改动引擎与 UI；任务进度事件粒度为引擎的 phase / stepCount / message 变化。
+- 引擎是单任务模型：同一时刻只执行一个任务，其余在 `TaskHub` 排队。`TaskHub` 只在引擎空闲（快照 `running=false`）
+  时才把任务提交给引擎——用户在手机上手动发起的任务执行期间，API 任务保持 `created` 等待，不抢跑、不打断。
+- 任务归属依赖引擎快照里的 `task` 原文匹配：若用户手动发起的任务与 API 任务提示词完全相同，两者在快照上不可区分
+  （极端情况下终态可能记到 API 任务头上）。
+- 取消：尚未提交给后端的任务（排队中 / 等引擎空闲）直接 `cancelled`，不调用引擎；已提交的任务置 `cancelling`
+  并调用 `AgentEngine.stop()`，若取消恰好发生在提交过程中，提交返回后会补一次停止。引擎正在跑别的（用户手动发起的）
+  任务时不会误停它，等它让出后再停我们的（引擎既有队列语义未改）。
+- 纯对话直答：引擎会把闲聊类任务路由到直答（不走 ReAct 主循环、不写 `state` / `lastOutcome`），由引擎的
+  `lastChatCompletion` 完成记录收尾：任务终态 `completed`，`output` 为回答文本；被用户停止时为 `cancelled`。
+- 极快结束的任务（两次轮询之间就跑完、从未被观测到 `running`）也能凭「任务创建之后产生的」新终态正常收尾；
+  终态与错误快照都做归属（`task` 原文）与时间校验，上一轮残留不会误判到新任务。
+- 轮询线程在「无活动任务且队列为空」时自行退出，下次提交再拉起；任务进度事件粒度为引擎的 phase / stepCount / message 变化。
 - 任务记录与事件日志保存在内存（进程重启即清空），上限未做淘汰（列表接口默认只取最近 50 条）。

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 /** 可控的假后端：测试直接改 snap 模拟引擎推进（running / progress / outcome） */
@@ -16,7 +17,16 @@ internal class TestBackend : AgentControlBackend {
     val submitted = CopyOnWriteArrayList<String>()
     val cancelCount = AtomicInteger(0)
 
+    /** 可选闸门：卡住 submit()，用来复现「已派发但后端还没提交完」的竞态窗口 */
+    @Volatile
+    var submitGate: CountDownLatch? = null
+
+    @Volatile
+    var submitEntered: CountDownLatch? = null
+
     override fun submit(prompt: String) {
+        submitEntered?.countDown()
+        submitGate?.await()
         submitted += prompt
     }
 
@@ -34,6 +44,16 @@ internal class TestBackend : AgentControlBackend {
         snap = BackendSnapshot(
             running = false,
             task = snap.task,
+            phase = "done",
+            outcome = BackendOutcome(status, summary, steps, atMillis),
+        )
+    }
+
+    /** 引擎没被观测到 running 就直接给出终态（纯对话直答 / 极快结束的任务） */
+    fun finishedWithoutRunning(prompt: String, status: String, summary: String, atMillis: Long, steps: Int = 0) {
+        snap = BackendSnapshot(
+            running = false,
+            task = prompt,
             phase = "done",
             outcome = BackendOutcome(status, summary, steps, atMillis),
         )

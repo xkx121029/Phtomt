@@ -53,7 +53,7 @@ internal class HttpRequestParser(private val maxBodyBytes: Int) {
     }
 
     private fun readBody(input: InputStream, contentLength: String?): String {
-        val length = contentLength?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val length = parseContentLength(contentLength)
         if (length > maxBodyBytes) {
             throw HttpProtocolException(HttpStatus.PAYLOAD_TOO_LARGE, "请求体超过上限 $maxBodyBytes 字节")
         }
@@ -65,6 +65,13 @@ internal class HttpRequestParser(private val maxBodyBytes: Int) {
             read += n
         }
         return String(bytes, StandardCharsets.UTF_8)
+    }
+
+    /** Content-Length 缺省视为 0；非法值（非数字 / 负数 / 超出 Int）按协议错误拒绝，不能静默当 0 吞掉请求体 */
+    private fun parseContentLength(raw: String?): Int {
+        val text = raw?.trim() ?: return 0
+        return text.toIntOrNull()?.takeIf { it >= 0 }
+            ?: throw HttpProtocolException(HttpStatus.BAD_REQUEST, "Content-Length 不合法")
     }
 
     private fun readLine(input: InputStream): String? {

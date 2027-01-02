@@ -129,6 +129,36 @@ class ControlApiRouterTest {
     }
 
     @Test
+    fun eventsAfterTailOfTerminalTaskClosesImmediately() {
+        val (backend, hub, router) = setup()
+        try {
+            val created = router.handle(TestSupport.request("POST", "/v1/tasks", body = """{"prompt":"任务一"}"""))
+            val taskId = TestSupport.jsonOf(created).getValue("taskId").jsonPrimitive.content
+            assertTrue(TestSupport.awaitUntil { backend.submitted == listOf("任务一") })
+            backend.running("任务一")
+            assertTrue(TestSupport.awaitUntil { hub.get(taskId)?.status == ControlStatus.IN_PROGRESS })
+            backend.finished(TaskHub.OUTCOME_SUCCESS, "完成", atMillis = 300L)
+            assertTrue(TestSupport.awaitUntil { hub.get(taskId)?.status == ControlStatus.COMPLETED })
+            val tailSeq = hub.events(taskId).last().seq
+
+            val response = router.handle(
+                TestSupport.request("GET", "/v1/tasks/$taskId/events", query = mapOf("after" to tailSeq.toString())),
+            ) as HttpResponse.Stream
+            var finished = false
+            val worker = Thread {
+                TestSupport.collectStream(response)
+                finished = true
+            }
+            worker.isDaemon = true
+            worker.start()
+            worker.join(1_000L)
+            assertTrue("after 追平终态后 SSE 应立即收尾", finished)
+        } finally {
+            hub.close()
+        }
+    }
+
+    @Test
     fun statusEndpointReflectsBackendSnapshot() {
         val (backend, hub, router) = setup()
         try {

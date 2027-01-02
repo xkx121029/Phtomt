@@ -68,4 +68,18 @@ class MiniHttpServerTest {
             server.close()
         }
     }
+
+    @Test
+    fun rejectsInvalidContentLength() {
+        val parser = HttpRequestParser(1024)
+        val raw = "POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: abc\r\n\r\n{}"
+        val error = runCatching { parser.readRequest(raw.byteInputStream()) }.exceptionOrNull()
+        assertTrue(error is HttpProtocolException)
+        assertEquals(HttpStatus.BAD_REQUEST, (error as HttpProtocolException).status)
+
+        val negative = "POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: -5\r\n\r\n"
+        val negativeError = runCatching { parser.readRequest(negative.byteInputStream()) }.exceptionOrNull()
+        assertTrue(negativeError is HttpProtocolException)
+        assertEquals(HttpStatus.BAD_REQUEST, (negativeError as HttpProtocolException).status)
+    }
 }

@@ -894,6 +894,17 @@ class AgentEngine(
      */
     val lastOutcome: StateFlow<TaskOutcome?> = _lastOutcome.asStateFlow()
 
+    private val _lastChatCompletion = MutableStateFlow<ChatCompletion?>(null)
+
+    /**
+     * 最近一次纯对话直答的完成记录（供本机控制 API 的适配层 EngineControlBackend 收尾任务）。
+     *
+     * 纯对话不走 ReAct 主循环，不写 [state] / [lastOutcome]（界面有自己的对话气泡，写 lastOutcome
+     * 会多出一张终态卡）；但控制 API 提交的任务可能被路由到对话直答，需要一份可观测的完成信号，
+     * 否则任务会永远停在 created。
+     */
+    val lastChatCompletion: StateFlow<ChatCompletion?> = _lastChatCompletion.asStateFlow()
+
     /**
      * 启动悬浮窗：仅在「设置里开启悬浮窗」且「已授权悬浮窗权限」时启动。
      * 悬浮窗是可选能力——关闭或未授权时任务照常执行，进度只在 App 内展示。
@@ -3293,7 +3304,7 @@ class AgentEngine(
      * 去输出意图 JSON 而不是回答本身），只保留身份与直答规则。
      * TODO(Superagent Phase 5+): 换成主模型流式输出，把 token 增量实时推进对话区。
      */
-    private suspend fun chatDirectAnswer(task: String) {
+    private suspend fun chatDirectAnswer(task: String): String {
         chatStopRequested = false
         // 提问先上屏：回答要等模型回来（数秒），先把用户那句话放成气泡，
         // 否则合并形态下提交完会退回空态，看起来像什么都没发生
@@ -3323,6 +3334,7 @@ class AgentEngine(
             // 停止/取消也要收尾，否则气泡会永远停在「正在回答」
             finishChatTurn(turnId, answer)
         }
+        return answer
     }
 
     /** 当前是否「合并为一个 Agent」的工作台形态（设置缺省即合并：三个能力必须合起来） */
@@ -3410,14 +3422,22 @@ class AgentEngine(
         }
     }
 
-    /** 纯对话决策：主模型直答一步完成；收尾按停止旗标补「已停止」状态 */
+    /** 纯对话决策：主模型直答一步完成；收尾按停止旗标补「已停止」状态，并留一份完成记录供控制 API 收尾 */
     private fun chatRoute(task: String) = RouteDecision.Chat {
+        var answer = ""
         try {
-            chatDirectAnswer(task)
+            answer = chatDirectAnswer(task)
         } finally {
             if (chatStopRequested) {
                 AgentStatusStore.update(AgentStatusStore.Snapshot(task = task, status = "已停止", done = true))
             }
+            // 不走 state / lastOutcome（避免界面多出终态卡），单独写完成记录（见 lastChatCompletion 说明）
+            _lastChatCompletion.value = ChatCompletion(
+                task = task,
+                answer = answer,
+                aborted = chatStopRequested,
+                atMillis = System.currentTimeMillis(),
+            )
         }
     }
 }
@@ -3511,6 +3531,18 @@ data class SayEvent(
     val runKey: String,
     val step: Int,
     val createdAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * 一次纯对话直答的完成记录（见 [AgentEngine.lastChatCompletion]）。
+ *
+ * [aborted] 为 true 表示被用户停止；[answer] 为空白且未停止表示这次直答没有产出内容。
+ */
+data class ChatCompletion(
+    val task: String,
+    val answer: String,
+    val aborted: Boolean,
+    val atMillis: Long,
 )
 
 /**
