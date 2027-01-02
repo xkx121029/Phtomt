@@ -22,6 +22,13 @@ class PhoneAgentApp : Application() {
         com.phoneagent.core.overlay.Overlays.install(com.phoneagent.overlay.AndroidOverlayPort)
         initKoin(this)
         StartupTrace.mark("Koin 容器注册完成")
+        // 本机控制 API + ACP（仅 127.0.0.1，Bearer token）：外部脚本 / 桌面桥接经 adb forward 调用。
+        // 引擎按需惰性解析，这里不会构造 AgentEngine；端口占用等失败只记日志、不影响启动。
+        runCatching {
+            com.phoneagent.feature.agentapi.AgentApiHost.ensureStarted(this) {
+                org.koin.core.context.GlobalContext.get().get<com.phoneagent.engine.AgentEngine>()
+            }
+        }
         // 远程无障碍会话：注入 appContext，观察 Provider 绑定与无障碍连接状态
         com.phoneagent.device.a11y.AgentAccessibilityService.install(this)
         // 内置浏览器桥：AI 执行 browse_* 时在后台静默宿主里加载网页（不切前台；无悬浮窗权限才回退到可见浏览器页）

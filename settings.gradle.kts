@@ -87,6 +87,11 @@ project(":env").projectDir = file("env")
 include(":feature:coding")
 project(":feature:coding").projectDir = file("feature/coding")
 
+// 手机控制 API + ACP（Agent Communication Protocol）最小实现：纯 Kotlin JVM 模块，
+// 协议层不碰 android.*；:app 只负责注入 AgentEngine 与启动回环监听（见 AgentApiHost）。
+include(":feature:agentapi")
+project(":feature:agentapi").projectDir = file("feature/agentapi")
+
 
 // 权限 Provider 应用：承载无障碍 / 内置 Shizuku / Termux 三条通道的独立 APK。
 // 主应用首次打开时引导安装（参考 Operit 的独立 Provider 方案），并通过 AIDL

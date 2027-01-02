@@ -519,6 +519,10 @@ dependencies {
     implementation(project(":core:perf"))
     implementation(project(":data"))
 
+    // 本机控制 API + ACP（Agent Communication Protocol）最小实现：纯 Kotlin JVM 模块，
+    // 协议层零 android.* 依赖；:app 侧只留 AgentApiHost / EngineControlBackend 接线。
+    implementation(project(":feature:agentapi"))
+
     // UI 设计层（主题令牌 / 共用组件 / 图标集）已折回 :app 的 com.phoneagent.ui.*，
     // 不再单开 :ui:design 模块；Coding 模式在 :app 侧已移除，不依赖 :feature:coding。
     // :feature:coding 与 :env/:env-api 仍保留为独立模块（见 settings.gradle.kts），
