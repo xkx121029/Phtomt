@@ -70,7 +70,8 @@ async function readJson(req) {
 }
 
 function authorized(req, token) {
-  if (!token) return true
+  // 与手机端一致 fail-closed：没有配置 token 时一律拒绝，不能因为空 token 放行全部接口
+  if (!token) return false
   const header = String(req.headers.authorization ?? '').trim()
   const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : null
   const apiKey = typeof req.headers['x-api-key'] === 'string' ? req.headers['x-api-key'].trim() : null

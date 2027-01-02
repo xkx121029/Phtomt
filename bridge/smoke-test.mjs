@@ -134,6 +134,19 @@ async function main() {
 
     const resumeResp = await fetch(`${base}/runs/${asyncRun.run_id}`, { method: 'POST', headers: auth })
     check('resume 未实现返回 501', resumeResp.status === 501)
+
+    // 空 token 的 mock 桥接必须 fail-closed：除 /health、/ping 外一律 401
+    const noTokenServer = createMockBridge({ token: '' })
+    await new Promise((resolve) => noTokenServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const noTokenBase = `http://127.0.0.1:${noTokenServer.address().port}`
+      const deniedNoToken = await fetch(`${noTokenBase}/v1/status`)
+      const healthNoToken = await fetch(`${noTokenBase}/health`)
+      check('空 token 时 mock 桥接 fail-closed（业务接口 401，/health 仍 200）',
+        deniedNoToken.status === 401 && healthNoToken.status === 200)
+    } finally {
+      await new Promise((resolve) => noTokenServer.close(resolve))
+    }
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }
